@@ -34,7 +34,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-notifications', { color: '#d9662b' }],
     '@livekit/react-native-expo-plugin',
     '@config-plugins/react-native-webrtc',
-    ['expo-build-properties', { android: { minSdkVersion: 26 } }],
+    // Plain http to a server on the local network (development builds).
+    ['expo-build-properties', { android: { minSdkVersion: 26, usesCleartextTraffic: true } }],
   ],
   experiments: { typedRoutes: false },
   extra: {

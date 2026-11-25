@@ -18,6 +18,7 @@ flowchart TB
     memory[memory<br/>business facts · RAG · summaries]
     integ[integrations<br/>plugin tools · MCP clients · webhooks in]
     audit[audit<br/>append-only action log]
+    onboarding[onboarding<br/>interview game · business profile · nudges]
     platform[platform<br/>adapter registry · config · flags · secrets · outbox]
   end
   conv --> agent
@@ -31,6 +32,8 @@ flowchart TB
   agent --> integ
   agent --> audit
   approvals --> audit
+  agent --> onboarding
+  onboarding --> policy
   everything[all modules] -.-> platform
 ```
 

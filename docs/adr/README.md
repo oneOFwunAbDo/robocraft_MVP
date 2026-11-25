@@ -11,6 +11,7 @@ Each record is short: context, decision, consequences. A record is never edited 
 | 0005 | Website + app as channels; WhatsApp deferred | Accepted |
 | 0006 | Postgres-only infrastructure (pg-boss, outbox, pgvector) | Accepted |
 | 0007 | APK distribution with flag-gated self-updates | Accepted |
+| 0008 | Game-style onboarding interview; it proposes policy, never activates it | Proposed |
 
 ---
 
@@ -101,3 +102,23 @@ Each record is short: context, decision, consequences. A record is never edited 
 **Consequences.**
 - Updates can be switched on later without a new app build.
 - The keystore must be protected and backed up.
+
+## 0008 — Game-style onboarding that proposes, never activates
+
+**Context.**
+- Friday needs a lot of information about the owner and the business before it can act usefully.
+- Long settings forms get abandoned, and many owners will hang up or skip on the first call.
+- Policy changes must never be assumed (Principle 6). Voice alone can't prove who is speaking.
+
+**Decision.**
+- Onboarding is an interview game ("Friday's First Day"): short chapters, mixed question formats, a trust meter, and a humor dial the owner sets. It runs on the first call or in the app.
+- Questions are typed data in `packages/contracts`. The LLM phrases them; answers are stored through `profile.*` tools as structured slots.
+- Skipped questions come back later through capped, backed-off nudges, or just in time when a task needs the answer.
+- Answers that affect money, autonomy or contact rules create `Proposed` policy rules. Only a confirmation in the app makes them `Active`.
+
+**Consequences.**
+- Friday can start working after one short chapter, and the profile keeps improving over time.
+- Jokes have to be written and reviewed per question, humor level and language (English and Arabic).
+- `POLICY_RULE` gains a `state` column, and there's one more module (`onboarding`) in `core`.
+
+See [architecture/onboarding.md](../architecture/onboarding.md).

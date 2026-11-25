@@ -8,6 +8,7 @@
 | [README.md](README.md) | This page: context, containers, stack, principles |
 | [adapters.md](adapters.md) | The adapter/plugin system: ports, factories, registry, config |
 | [domain.md](domain.md) | Core modules, data model, agent runtime, autonomy and approvals |
+| [onboarding.md](onboarding.md) | "Friday's First Day": the game-style interview that learns what the owner wants |
 | [flows.md](flows.md) | Sequence diagrams for chat, voice, "Friday calls me", and approvals |
 | [repo-and-delivery.md](repo-and-delivery.md) | Monorepo layout, dependency rules, testing, CI/CD, app updates |
 | [../adr/](../adr/) | Architecture Decision Records |

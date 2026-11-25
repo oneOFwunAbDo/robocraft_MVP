@@ -1,4 +1,5 @@
-import { type ApprovalDto, type CallJoinDto, CoreToWorker } from '@friday/contracts';
+import { BrainClient } from '@friday/api-client';
+import type { ApprovalDto, CallJoinDto } from '@friday/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -62,10 +63,9 @@ const CallContext = createContext<CallApi | null>(null);
 export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: ReactNode }) {
   const [state, setState] = useState<CallState>(idle);
   const queryClient = useQueryClient();
-  const brain = useRef<WebSocket | null>(null);
+  const brain = useRef<BrainClient | null>(null);
   const listener = useRef<Listener | null>(null);
   const speaker = useRef(new Speaker(lang));
-  const turn = useRef({ n: 0, current: null as string | null });
   const patch = useCallback((p: Partial<CallState>) => setState((s) => ({ ...s, ...p })), []);
 
   const teardown = useCallback(() => {
@@ -80,11 +80,9 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
 
   const sendTurn = useCallback(
     (text: string) => {
-      const ws = brain.current;
-      if (ws?.readyState !== WebSocket.OPEN) return;
-      const turnId = `t${++turn.current.n}`;
-      turn.current.current = turnId;
-      ws.send(JSON.stringify({ type: 'brain.turn', turnId, text, lang }));
+      const b = brain.current;
+      if (!b?.open) return;
+      const turnId = b.turn(text, lang);
       setState((s) => ({ ...s, lines: [...s.lines, { id: nextId(), who: 'you', text, turnId }] }));
     },
     [lang],
@@ -96,63 +94,51 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
         patch({ phase: 'live', note: 'This call is on your phone. Answer it in the Friday app.' });
         return;
       }
-      const ws = new WebSocket(wsUrl('/brain', getToken() ?? ''));
-      brain.current = ws;
-      ws.onopen = () => {
-        ws.send(
-          JSON.stringify({ type: 'brain.open', version: 1, callSessionId: join.callSessionId }),
-        );
+      const b = new BrainClient(wsUrl('/brain', getToken() ?? ''), join.callSessionId, {
+        onDelta: (turnId, text) => {
+          speaker.current.push(text);
+          setState((s) => {
+            const last = s.lines.at(-1);
+            if (last?.who === 'friday' && last.turnId === turnId) {
+              return {
+                ...s,
+                lines: [...s.lines.slice(0, -1), { ...last, text: last.text + text }],
+              };
+            }
+            return { ...s, lines: [...s.lines, { id: nextId(), who: 'friday', text, turnId }] };
+          });
+        },
+        onDone: () => speaker.current.flush(),
+        onError: (_code, message) => patch({ note: message }),
+        onAction: (action) => {
+          if (action === 'hangup') void hangUpRef.current();
+        },
+        onClose: () => {
+          listener.current?.stop();
+          listener.current = null;
+        },
+      });
+      brain.current = b;
+      void b.ready.then(() => {
         patch({ phase: 'live' });
         listener.current = listen(lang, {
           onFinal: (text) => sendTurn(text),
           onSpeechStart: () => {
             // Barge-in: stop Friday mid-sentence when the person starts talking.
             speaker.current.stop();
-            const current = turn.current.current;
-            if (current) ws.send(JSON.stringify({ type: 'brain.cancel', turnId: current }));
+            b.cancel();
           },
         });
         patch({ listening: listener.current !== null });
-      };
-      ws.onmessage = (raw) => {
-        const parsed = CoreToWorker.safeParse(JSON.parse(String(raw.data)));
-        if (!parsed.success) return;
-        const m = parsed.data;
-        if (m.type === 'brain.delta') {
-          speaker.current.push(m.text);
-          setState((s) => {
-            const last = s.lines.at(-1);
-            if (last?.who === 'friday' && last.turnId === m.turnId) {
-              return {
-                ...s,
-                lines: [...s.lines.slice(0, -1), { ...last, text: last.text + m.text }],
-              };
-            }
-            return {
-              ...s,
-              lines: [...s.lines, { id: nextId(), who: 'friday', text: m.text, turnId: m.turnId }],
-            };
-          });
-        } else if (m.type === 'brain.done') {
-          speaker.current.flush();
-        } else if (m.type === 'brain.error') {
-          patch({ note: m.message });
-        } else if (m.type === 'brain.action' && m.action === 'hangup') {
-          void hangUpRef.current();
-        }
-      };
-      ws.onclose = () => {
-        listener.current?.stop();
-        listener.current = null;
-      };
+      });
     },
     [lang, sendTurn, patch],
   );
 
   const hangUp = useCallback(async () => {
     const id = state.callSessionId;
-    if (brain.current?.readyState === WebSocket.OPEN)
-      brain.current.send(JSON.stringify({ type: 'brain.close', reason: 'hangup' }));
+    brain.current?.close('hangup');
+    brain.current = null;
     teardown();
     patch({ phase: 'ended', listening: false, confirm: null });
     if (id) await api.endCall(id).catch(() => {});

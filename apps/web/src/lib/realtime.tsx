@@ -1,4 +1,5 @@
-import { type ClientToServer, ServerToClient } from '@friday/contracts';
+import { RealtimeClient, socketUrl } from '@friday/api-client';
+import type { ClientToServer, ServerToClient } from '@friday/contracts';
 import {
   createContext,
   type ReactNode,
@@ -20,60 +21,29 @@ interface Realtime {
 
 const RealtimeContext = createContext<Realtime | null>(null);
 
-export const wsUrl = (path: string, token: string) =>
-  `${API_URL.replace(/^http/, 'ws')}${path}?token=${encodeURIComponent(token)}`;
+export const wsUrl = (path: string, token: string) => socketUrl(API_URL, path, token);
 
 /** One chat socket per signed-in tab, reconnecting with backoff. */
 export function RealtimeProvider({ token, children }: { token: string; children: ReactNode }) {
+  const client = useMemo(() => new RealtimeClient(() => wsUrl('/ws', token)), [token]);
   const [connected, setConnected] = useState(false);
-  const socket = useRef<WebSocket | null>(null);
-  const listeners = useRef(new Set<Listener>());
 
   useEffect(() => {
-    let closed = false;
-    let attempt = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const open = () => {
-      const ws = new WebSocket(wsUrl('/ws', token));
-      socket.current = ws;
-      ws.onopen = () => {
-        attempt = 0;
-        setConnected(true);
-      };
-      ws.onmessage = (raw) => {
-        const parsed = ServerToClient.safeParse(JSON.parse(String(raw.data)));
-        if (!parsed.success) return;
-        for (const l of listeners.current) l(parsed.data);
-      };
-      ws.onclose = () => {
-        setConnected(false);
-        if (closed) return;
-        timer = setTimeout(open, Math.min(10_000, 500 * 2 ** attempt++));
-      };
-    };
-    open();
+    const off = client.onStatus(setConnected);
+    client.start();
     return () => {
-      closed = true;
-      clearTimeout(timer);
-      socket.current?.close();
+      off();
+      client.stop();
     };
-  }, [token]);
+  }, [client]);
 
   const value = useMemo<Realtime>(
     () => ({
       connected,
-      send: (m) => {
-        const ws = socket.current;
-        if (ws?.readyState !== WebSocket.OPEN) return false;
-        ws.send(JSON.stringify(m));
-        return true;
-      },
-      subscribe: (l) => {
-        listeners.current.add(l);
-        return () => listeners.current.delete(l);
-      },
+      send: (m) => client.send(m),
+      subscribe: (l) => client.subscribe(l),
     }),
-    [connected],
+    [client, connected],
   );
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
 }

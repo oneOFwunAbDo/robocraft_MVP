@@ -1,0 +1,104 @@
+import type {
+  ApprovalDto,
+  CallJoinDto,
+  MeDto,
+  MessageDto,
+  OnboardingProgressDto,
+  RegisterDeviceBody,
+} from '@friday/contracts';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export interface PolicyRuleDto {
+  readonly id: string;
+  readonly riskTier: string;
+  readonly mode: string;
+  readonly spendLimit: number | null;
+  readonly currency: string | null;
+  readonly state: 'Proposed' | 'Active' | 'Retired';
+  readonly source: string;
+  readonly sentence?: string;
+}
+
+export interface AuditEntryDto {
+  readonly action: string;
+  readonly at: string;
+  readonly actor: string;
+  readonly data: unknown;
+}
+
+export interface ApiOptions {
+  readonly baseUrl: string;
+  /** Read on every request, so sign-in and sign-out apply at once. */
+  readonly getToken: () => string | null;
+  readonly fetch?: typeof fetch;
+}
+
+/** The core's REST API, typed with the shared contracts. Works in browsers, React Native and Node. */
+export function createApi(options: ApiOptions) {
+  const http = options.fetch ?? fetch;
+
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await http(`${options.baseUrl}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${options.getToken() ?? ''}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let message = text;
+      try {
+        message = (JSON.parse(text) as { message?: string }).message ?? text;
+      } catch {
+        // Not JSON: keep the raw text.
+      }
+      throw new ApiError(res.status, message || `HTTP ${res.status}`);
+    }
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  return {
+    me: () => call<MeDto>('GET', '/me'),
+    registerDevice: (body: RegisterDeviceBody) => call<void>('POST', '/me/devices', body),
+    messages: (threadId: string) => call<MessageDto[]>('GET', `/threads/${threadId}/messages`),
+    approvals: (state: 'open' | 'all' = 'open') =>
+      call<ApprovalDto[]>('GET', `/approvals?state=${state}`),
+    approval: (id: string) => call<ApprovalDto>('GET', `/approvals/${id}`),
+    decide: (id: string, decision: 'approve' | 'reject', channel: 'app' | 'web' = 'web') =>
+      call<ApprovalDto>('POST', `/approvals/${id}/decision`, { decision, channel }),
+    confirm: (id: string, decision: 'approve' | 'reject' = 'approve') =>
+      call<ApprovalDto>('POST', `/approvals/${id}/confirm`, { decision }),
+    onboarding: () => call<OnboardingProgressDto>('GET', '/onboarding'),
+    answer: (questionId: string, value: unknown, channel: 'card' | 'chat' | 'voice' = 'card') =>
+      call<OnboardingProgressDto>('POST', '/onboarding/answers', { questionId, value, channel }),
+    skip: (questionId: string, mode: 'later' | 'never' = 'later') =>
+      call<OnboardingProgressDto>('POST', '/onboarding/skip', { questionId, mode }),
+    rules: () => call<PolicyRuleDto[]>('GET', '/policy/rules'),
+    confirmRule: (id: string) => call<void>('POST', `/policy/rules/${id}/confirm`),
+    rejectRule: (id: string) => call<void>('POST', `/policy/rules/${id}/reject`),
+    review: () => call<{ queued: boolean }>('POST', '/autonomy/review', {}),
+    dailyReview: (enabled: boolean, hour: number) =>
+      call<void>('POST', '/autonomy/daily-review', { enabled, hour }),
+    startCall: () => call<CallJoinDto>('POST', '/calls'),
+    answerCall: (id: string) => call<CallJoinDto>('POST', `/calls/${id}/answer`),
+    declineCall: (id: string) => call<void>('POST', `/calls/${id}/decline`),
+    endCall: (id: string) => call<void>('POST', `/calls/${id}/end`),
+    audit: () => call<AuditEntryDto[]>('GET', '/audit'),
+  };
+}
+export type FridayApi = ReturnType<typeof createApi>;
+
+/** The socket URL for a path on the core, with the token as a query parameter. */
+export const socketUrl = (baseUrl: string, path: string, token: string): string =>
+  `${baseUrl.replace(/^http/, 'ws')}${path}?token=${encodeURIComponent(token)}`;

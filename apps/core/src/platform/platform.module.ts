@@ -2,7 +2,7 @@ import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { COMPOSITION, type Composition, Ports } from './adapters.js';
 import { ContextContributors, ToolCatalog } from './agent-extensions.js';
 import { Clock, SystemClock } from './clock.js';
-import { APP_CONFIG, type AppConfig } from './config.js';
+import { APP_CONFIG, AppConfig } from './config.js';
 import { OutboxService } from './outbox.service.js';
 import { PrismaService } from './prisma.service.js';
 import { RealtimeHub } from './realtime-hub.js';

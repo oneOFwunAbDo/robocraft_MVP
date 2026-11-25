@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type {
+import {
   ContextContributors,
-  ContextSection,
-  TaskInfo,
+  type ContextSection,
+  type TaskInfo,
 } from '../../platform/agent-extensions.js';
-import type { Clock } from '../../platform/clock.js';
-import type { PolicyService } from '../policy/policy.service.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
+import { Clock } from '../../platform/clock.js';
+import { PolicyService } from '../policy/policy.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 
 // Stable first (cacheable), then per-tenant, then per-turn (domain.md §3, prompt caching).
 const PERSONA = `You are Friday (جمعة), an AI business partner for a small business. You help run the business with the owner: you check facts, take care of routine work, and act on your own within the limits the owner set. You are warm, direct and practical, like a capable colleague, never a servant and never a salesperson.

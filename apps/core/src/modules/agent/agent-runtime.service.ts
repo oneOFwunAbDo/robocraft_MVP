@@ -6,21 +6,21 @@ import {
   type LlmToolSpec,
   QueuePort,
 } from '@friday/adapter-kit';
-import type { MessageDto } from '@friday/contracts';
+import { MessageDto } from '@friday/contracts';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { z } from 'zod';
-import type { Ports } from '../../platform/adapters.js';
-import type { TaskInfo, ToolCatalog } from '../../platform/agent-extensions.js';
-import type { OutboxService } from '../../platform/outbox.service.js';
-import type { RealtimeHub } from '../../platform/realtime-hub.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { ApprovalsService } from '../approvals/approvals.service.js';
-import type { ConversationService } from '../conversation/conversation.service.js';
-import type { MemberNotifier } from '../notifications/member-notifier.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
-import type { ContextBuilder } from './context-builder.js';
-import type { TaskRecord, TaskRepository } from './task.repository.js';
-import { AGENT_TASK_QUEUE, outcomeForModel, type ToolPipeline } from './tool-pipeline.js';
+import { Ports } from '../../platform/adapters.js';
+import { type TaskInfo, ToolCatalog } from '../../platform/agent-extensions.js';
+import { OutboxService } from '../../platform/outbox.service.js';
+import { RealtimeHub } from '../../platform/realtime-hub.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
+import { ConversationService } from '../conversation/conversation.service.js';
+import { MemberNotifier } from '../notifications/member-notifier.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
+import { ContextBuilder } from './context-builder.js';
+import { type TaskRecord, TaskRepository } from './task.repository.js';
+import { AGENT_TASK_QUEUE, outcomeForModel, ToolPipeline } from './tool-pipeline.js';
 
 const MAX_STEPS = 8;
 const HISTORY = 30;

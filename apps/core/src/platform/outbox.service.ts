@@ -5,9 +5,9 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { APP_CONFIG, type AppConfig } from './config.js';
-import type { DomainEvent, DomainEventType, EventOf } from './events.js';
-import type { PrismaService } from './prisma.service.js';
+import { APP_CONFIG, AppConfig } from './config.js';
+import { type DomainEvent, type DomainEventType, type EventOf } from './events.js';
+import { PrismaService } from './prisma.service.js';
 
 type Handler<K extends DomainEventType> = (event: EventOf<K>) => Promise<void>;
 

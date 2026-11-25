@@ -1,9 +1,9 @@
 import { PushPort } from '@friday/adapter-kit';
 import { Injectable, Logger } from '@nestjs/common';
-import type { Ports } from '../../platform/adapters.js';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
+import { Ports } from '../../platform/adapters.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 
 export interface PushContent {
   readonly title: string;

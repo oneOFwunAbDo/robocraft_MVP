@@ -2,8 +2,8 @@ import { defineTool, QueuePort } from '@friday/adapter-kit';
 import {
   CHAPTERS,
   copyFor,
-  type OnboardingProgressDto,
-  type OnboardingState,
+  OnboardingProgressDto,
+  OnboardingState,
   questionById,
 } from '@friday/contracts';
 import {
@@ -14,23 +14,23 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { z } from 'zod';
-import type { Ports } from '../../platform/adapters.js';
-import type {
+import { Ports } from '../../platform/adapters.js';
+import {
   ContextContributors,
-  TaskInfo,
+  type TaskInfo,
   ToolCatalog,
 } from '../../platform/agent-extensions.js';
-import type { Clock } from '../../platform/clock.js';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { RealtimeHub } from '../../platform/realtime-hub.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { AuditService } from '../audit/audit.service.js';
-import type { MemberNotifier } from '../notifications/member-notifier.js';
+import { Clock } from '../../platform/clock.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { RealtimeHub } from '../../platform/realtime-hub.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AuditService } from '../audit/audit.service.js';
+import { MemberNotifier } from '../notifications/member-notifier.js';
 import { ruleSentence } from '../policy/policy.domain.js';
-import type { PolicyService } from '../policy/policy.service.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
+import { PolicyService } from '../policy/policy.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 import { humorOf, inQuietHours, nudgeDelayDays, progress, resumed } from './onboarding.domain.js';
-import type { OnboardingRepository } from './onboarding.repository.js';
+import { OnboardingRepository } from './onboarding.repository.js';
 
 export const NUDGE_QUEUE = 'onboarding.nudge';
 type Channel = 'card' | 'chat' | 'voice';

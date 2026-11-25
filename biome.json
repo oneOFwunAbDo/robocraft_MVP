@@ -3,15 +3,38 @@
   "files": {
     "includes": ["**", "!**/dist", "!**/node_modules", "!**/.turbo", "!docs", "!**/src/generated"]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
   "javascript": {
-    "parser": { "unsafeParameterDecoratorsEnabled": true },
-    "formatter": { "quoteStyle": "single", "semicolons": "always" }
+    "parser": {
+      "unsafeParameterDecoratorsEnabled": true
+    },
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always"
+    }
   },
   "linter": {
     "rules": {
       "preset": "recommended",
-      "complexity": { "noStaticOnlyClass": "off" }
+      "complexity": {
+        "noStaticOnlyClass": "off"
+      }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useImportType": "off"
+          }
+        }
+      }
+    }
+  ]
 }

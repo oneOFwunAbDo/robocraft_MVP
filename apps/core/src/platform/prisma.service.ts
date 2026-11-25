@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
-import { APP_CONFIG, type AppConfig } from './config.js';
+import { APP_CONFIG, AppConfig } from './config.js';
 
 export type Db = Omit<
   PrismaClient,

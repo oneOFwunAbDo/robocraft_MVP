@@ -1,13 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
-import { type CoreToWorker, WorkerToCore } from '@friday/contracts';
+import { CoreToWorker, WorkerToCore } from '@friday/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { WebSocket } from 'ws';
-import { APP_CONFIG, type AppConfig } from '../../platform/config.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { AgentRuntime } from '../agent/agent-runtime.service.js';
-import type { AuthService } from '../tenancy/auth.guard.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
-import type { CallsService } from './calls.service.js';
+import { WebSocket } from 'ws';
+import { APP_CONFIG, AppConfig } from '../../platform/config.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AgentRuntime } from '../agent/agent-runtime.service.js';
+import { AuthService } from '../tenancy/auth.guard.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
+import { CallsService } from './calls.service.js';
 
 const safeEqual = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

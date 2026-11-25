@@ -2,7 +2,7 @@ import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { ZodPipe } from '../../platform/http.js';
 import { AuthGuard, Roles } from '../tenancy/auth.guard.js';
-import type { AutonomyService } from './autonomy.service.js';
+import { AutonomyService } from './autonomy.service.js';
 
 const RunBody = z.object({ goal: z.string().min(5).max(2000).optional() });
 const ScheduleBody = z.object({

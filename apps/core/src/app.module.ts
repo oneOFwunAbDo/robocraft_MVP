@@ -1,9 +1,9 @@
 import { LlmPort } from '@friday/adapter-kit';
 import { Controller, type DynamicModule, Get, Module } from '@nestjs/common';
 import { FEATURE_MODULES } from './modules/modules.js';
-import type { Composition, Ports } from './platform/adapters.js';
-import type { Clock } from './platform/clock.js';
-import type { AppConfig } from './platform/config.js';
+import { type Composition, Ports } from './platform/adapters.js';
+import { Clock } from './platform/clock.js';
+import { AppConfig } from './platform/config.js';
 import { PlatformModule } from './platform/platform.module.js';
 
 @Controller('health')

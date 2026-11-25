@@ -1,10 +1,10 @@
-import type { BindingInput } from '@friday/adapter-kit';
+import { type BindingInput } from '@friday/adapter-kit';
 import authDev from '@friday/plugin-auth-dev';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
 import queuePgboss from '@friday/plugin-queue-pgboss';
 import supplierDemo from '@friday/plugin-supplier-demo';
-import type { Composition } from '../platform/adapters.js';
-import type { AppConfig } from '../platform/config.js';
+import { type Composition } from '../platform/adapters.js';
+import { AppConfig } from '../platform/config.js';
 
 /**
  * The composition root: the only place in core that names plugins (Principle 3).

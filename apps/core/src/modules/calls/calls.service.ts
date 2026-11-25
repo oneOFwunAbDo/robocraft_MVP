@@ -1,5 +1,5 @@
 import { defineTool, MediaPort, QueuePort, RingPort } from '@friday/adapter-kit';
-import type { CallJoinDto } from '@friday/contracts';
+import { CallJoinDto } from '@friday/contracts';
 import {
   BadRequestException,
   ForbiddenException,
@@ -11,26 +11,26 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { z } from 'zod';
-import type { Ports } from '../../platform/adapters.js';
-import type {
+import { Ports } from '../../platform/adapters.js';
+import {
   ContextContributors,
-  TaskInfo,
+  type TaskInfo,
   ToolCatalog,
 } from '../../platform/agent-extensions.js';
-import { APP_CONFIG, type AppConfig } from '../../platform/config.js';
-import type { OutboxService } from '../../platform/outbox.service.js';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { RealtimeHub } from '../../platform/realtime-hub.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { AgentRuntime } from '../agent/agent-runtime.service.js';
-import type { TaskRepository } from '../agent/task.repository.js';
+import { APP_CONFIG, AppConfig } from '../../platform/config.js';
+import { OutboxService } from '../../platform/outbox.service.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { RealtimeHub } from '../../platform/realtime-hub.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AgentRuntime } from '../agent/agent-runtime.service.js';
+import { TaskRepository } from '../agent/task.repository.js';
 import { OPEN } from '../approvals/approval.domain.js';
-import type { ApprovalsService } from '../approvals/approvals.service.js';
-import type { AuditService } from '../audit/audit.service.js';
-import type { ConversationRepository } from '../conversation/conversation.repository.js';
-import type { OnboardingService } from '../onboarding/onboarding.service.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
-import type { CallRecord, CallsRepository } from './calls.repository.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { ConversationRepository } from '../conversation/conversation.repository.js';
+import { OnboardingService } from '../onboarding/onboarding.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
+import { type CallRecord, CallsRepository } from './calls.repository.js';
 
 export const RING_TIMEOUT_QUEUE = 'call.ring-timeout';
 

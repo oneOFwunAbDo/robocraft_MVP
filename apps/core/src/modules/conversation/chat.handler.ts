@@ -1,11 +1,11 @@
-import { ClientToServer, type ServerToClient } from '@friday/contracts';
+import { ClientToServer, ServerToClient } from '@friday/contracts';
 import { Injectable, Logger } from '@nestjs/common';
-import type { WebSocket } from 'ws';
-import type { RealtimeHub } from '../../platform/realtime-hub.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { AgentRuntime } from '../agent/agent-runtime.service.js';
-import type { AuthService } from '../tenancy/auth.guard.js';
-import type { ConversationRepository } from './conversation.repository.js';
+import { WebSocket } from 'ws';
+import { RealtimeHub } from '../../platform/realtime-hub.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AgentRuntime } from '../agent/agent-runtime.service.js';
+import { AuthService } from '../tenancy/auth.guard.js';
+import { ConversationRepository } from './conversation.repository.js';
 
 /** The app/web socket: chat turns in, deltas and live events out (flows.md §1). */
 @Injectable()

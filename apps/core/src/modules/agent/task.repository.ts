@@ -1,9 +1,9 @@
-import type { LlmMessage } from '@friday/adapter-kit';
-import type { RiskTier } from '@friday/contracts';
+import { type LlmMessage } from '@friday/adapter-kit';
+import { RiskTier } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
-import type { TaskInfo } from '../../platform/agent-extensions.js';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
+import { type TaskInfo } from '../../platform/agent-extensions.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { TenantContext } from '../../platform/tenant-context.js';
 
 export type TaskState = 'Queued' | 'Running' | 'WaitingApproval' | 'Done' | 'Failed' | 'Cancelled';
 

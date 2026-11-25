@@ -1,19 +1,22 @@
 import { AuthPort } from '@friday/adapter-kit';
-import type { MemberRole } from '@friday/contracts';
+import { MemberRole } from '@friday/contracts';
 import {
+  type CallHandler,
   type CanActivate,
   createParamDecorator,
   type ExecutionContext,
   ForbiddenException,
   Injectable,
+  type NestInterceptor,
   SetMetadata,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Reflector } from '@nestjs/core';
-import type { Ports } from '../../platform/adapters.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { MemberRecord, TenantRecord } from './tenancy.repository.js';
-import type { TenancyService } from './tenancy.service.js';
+import { Reflector } from '@nestjs/core';
+import { Observable } from 'rxjs';
+import { Ports } from '../../platform/adapters.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { type MemberRecord, type TenantRecord } from './tenancy.repository.js';
+import { TenancyService } from './tenancy.service.js';
 
 export interface Principal {
   tenant: TenantRecord;
@@ -29,7 +32,7 @@ export function bearerFrom(header: string | undefined, query?: unknown): string 
   return typeof query === 'string' && query.length > 0 ? query : null;
 }
 
-/** Verifies the bearer token through AuthPort and sets the tenant context for the request. */
+/** Verifies bearer tokens through AuthPort. */
 @Injectable()
 export class AuthService {
   constructor(
@@ -49,7 +52,6 @@ export class AuthService {
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly auth: AuthService,
-    private readonly tenant: TenantContext,
     private readonly reflector: Reflector,
   ) {}
 
@@ -65,8 +67,27 @@ export class AuthGuard implements CanActivate {
     ]);
     if (roles && !roles.includes(principal.member.role)) throw new ForbiddenException();
     req.principal = principal;
-    this.tenant.enter({ tenantId: principal.tenant.id, memberId: principal.member.id });
     return true;
+  }
+}
+
+/**
+ * Runs an authenticated route handler inside its tenant's context.
+ * Guards can't do this: the handler doesn't continue the guard's async flow.
+ */
+@Injectable()
+export class TenantScopeInterceptor implements NestInterceptor {
+  constructor(private readonly tenant: TenantContext) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (context.getType() !== 'http') return next.handle();
+    const principal = context.switchToHttp().getRequest<{ principal?: Principal }>().principal;
+    if (!principal) return next.handle();
+    const scope = { tenantId: principal.tenant.id, memberId: principal.member.id };
+    return new Observable((subscriber) => {
+      const subscription = this.tenant.run(scope, () => next.handle().subscribe(subscriber));
+      return () => subscription.unsubscribe();
+    });
   }
 }
 

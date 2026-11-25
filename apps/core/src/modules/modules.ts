@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AccountController } from './account/account.controller.js';
 import { AgentRuntime } from './agent/agent-runtime.service.js';
 import { ContextBuilder } from './agent/context-builder.js';
@@ -26,7 +27,7 @@ import { OnboardingService } from './onboarding/onboarding.service.js';
 import { PolicyController } from './policy/policy.controller.js';
 import { PolicyRepository } from './policy/policy.repository.js';
 import { PolicyService } from './policy/policy.service.js';
-import { AuthGuard, AuthService } from './tenancy/auth.guard.js';
+import { AuthGuard, AuthService, TenantScopeInterceptor } from './tenancy/auth.guard.js';
 import { TenancyRepository } from './tenancy/tenancy.repository.js';
 import { TenancyService } from './tenancy/tenancy.service.js';
 
@@ -34,7 +35,13 @@ import { TenancyService } from './tenancy/tenancy.service.js';
 // and domain events; repositories stay private to their module.
 
 @Module({
-  providers: [TenancyRepository, TenancyService, AuthService, AuthGuard],
+  providers: [
+    TenancyRepository,
+    TenancyService,
+    AuthService,
+    AuthGuard,
+    { provide: APP_INTERCEPTOR, useClass: TenantScopeInterceptor },
+  ],
   exports: [TenancyService, AuthService, AuthGuard],
 })
 export class TenancyModule {}

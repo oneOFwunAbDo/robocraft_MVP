@@ -1,5 +1,5 @@
-import type { Money } from '@friday/adapter-kit';
-import { DEFAULT_POLICY_MODES, type PolicyMode, type RiskTier } from '@friday/contracts';
+import { type Money } from '@friday/adapter-kit';
+import { DEFAULT_POLICY_MODES, PolicyMode, RiskTier } from '@friday/contracts';
 
 export interface ActiveRule {
   readonly riskTier: RiskTier;

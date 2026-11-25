@@ -1,7 +1,8 @@
-import type { IncomingMessage, Server } from 'node:http';
+import { IncomingMessage, Server } from 'node:http';
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import { type WebSocket, WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 
+/** Resolves once the handler has attached its listeners; messages are held until then. */
 type Handler = (socket: WebSocket, token: string | null) => Promise<void>;
 
 /**
@@ -30,10 +31,14 @@ export class SocketServer implements OnApplicationShutdown {
         ws.on('pong', () => {
           alive.isAlive = true;
         });
-        handler(ws, url.searchParams.get('token')).catch((error: unknown) => {
-          this.#log.error(`socket ${url.pathname} failed: ${String(error)}`);
-          ws.close(1011, 'error');
-        });
+        // Hold incoming messages until the handler has authenticated and attached its listeners.
+        ws.pause();
+        handler(ws, url.searchParams.get('token'))
+          .then(() => ws.resume())
+          .catch((error: unknown) => {
+            this.#log.error(`socket ${url.pathname} failed: ${String(error)}`);
+            ws.close(1011, 'error');
+          });
       });
     });
     this.#heartbeat = setInterval(() => {

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { UuidPipe, ZodPipe } from '../../platform/http.js';
 import { AuthGuard, CurrentPrincipal, type Principal, Roles } from '../tenancy/auth.guard.js';
 import { toApprovalDto } from './approvals.repository.js';
-import type { ApprovalsService } from './approvals.service.js';
+import { ApprovalsService } from './approvals.service.js';
 
 const ListQuery = z.object({ state: z.enum(['open', 'all']).default('open') });
 const ConfirmBody = z.object({ decision: z.enum(['approve', 'reject']).default('approve') });

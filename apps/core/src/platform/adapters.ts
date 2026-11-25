@@ -13,8 +13,8 @@ import {
   staticConfigSource,
 } from '@friday/adapter-kit';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import type { OutboxService } from './outbox.service.js';
-import type { PrismaService } from './prisma.service.js';
+import { OutboxService } from './outbox.service.js';
+import { PrismaService } from './prisma.service.js';
 
 /** What the composition root hands the platform: installed plugins and default bindings. */
 export interface Composition {

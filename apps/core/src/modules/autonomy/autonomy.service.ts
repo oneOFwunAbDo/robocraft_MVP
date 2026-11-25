@@ -1,10 +1,10 @@
 import { QueuePort } from '@friday/adapter-kit';
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
-import type { Ports } from '../../platform/adapters.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { AgentRuntime } from '../agent/agent-runtime.service.js';
-import type { AuditService } from '../audit/audit.service.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
+import { Ports } from '../../platform/adapters.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AgentRuntime } from '../agent/agent-runtime.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 
 export const REVIEW_QUEUE = 'autonomy.review';
 

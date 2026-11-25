@@ -2,7 +2,7 @@ import { OnboardingAnswerBody, OnboardingSkipBody } from '@friday/contracts';
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { ZodPipe } from '../../platform/http.js';
 import { AuthGuard, CurrentPrincipal, type Principal } from '../tenancy/auth.guard.js';
-import type { OnboardingService } from './onboarding.service.js';
+import { OnboardingService } from './onboarding.service.js';
 
 /** Card play in the app and web: the same game without the LLM in the loop. */
 @Controller('onboarding')

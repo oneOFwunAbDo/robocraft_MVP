@@ -1,4 +1,4 @@
-import type { ServerToClient } from '@friday/contracts';
+import { ServerToClient } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
 
 export interface ClientSocket {

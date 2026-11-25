@@ -1,8 +1,8 @@
 import {
   CHAPTERS,
-  type ChapterId,
-  type HumorLevel,
-  type OnboardingState,
+  ChapterId,
+  HumorLevel,
+  OnboardingState,
   QUESTIONS,
   type Question,
 } from '@friday/contracts';

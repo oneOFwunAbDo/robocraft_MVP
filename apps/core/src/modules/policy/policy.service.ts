@@ -1,10 +1,10 @@
-import type { Money } from '@friday/adapter-kit';
-import { DEFAULT_POLICY_MODES, type RiskTier, RiskTier as RiskTiers } from '@friday/contracts';
+import { type Money } from '@friday/adapter-kit';
+import { DEFAULT_POLICY_MODES, RiskTier, RiskTier as RiskTiers } from '@friday/contracts';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { AuditService } from '../audit/audit.service.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { type ActiveRule, decide, type PolicyDecision, ruleSentence } from './policy.domain.js';
-import type { PolicyRepository } from './policy.repository.js';
+import { PolicyRepository } from './policy.repository.js';
 
 @Injectable()
 export class PolicyService {

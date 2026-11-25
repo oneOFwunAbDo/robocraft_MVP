@@ -1,4 +1,4 @@
-import type { AnyToolDefinition } from '@friday/adapter-kit';
+import { type AnyToolDefinition } from '@friday/adapter-kit';
 import { Injectable } from '@nestjs/common';
 
 /** What a tool or context contributor knows about the task it serves. */

@@ -7,13 +7,13 @@ import {
 } from '@friday/adapter-kit';
 import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
-import type { Ports } from '../../platform/adapters.js';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { ApprovalsService } from '../approvals/approvals.service.js';
-import type { AuditService } from '../audit/audit.service.js';
-import type { ConversationService } from '../conversation/conversation.service.js';
-import type { PolicyService } from '../policy/policy.service.js';
-import type { TaskRecord, TaskRepository, ToolCallRecord } from './task.repository.js';
+import { Ports } from '../../platform/adapters.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { ConversationService } from '../conversation/conversation.service.js';
+import { PolicyService } from '../policy/policy.service.js';
+import { type TaskRecord, TaskRepository, type ToolCallRecord } from './task.repository.js';
 
 export type ToolOutcome =
   | { readonly kind: 'result'; readonly output: unknown }

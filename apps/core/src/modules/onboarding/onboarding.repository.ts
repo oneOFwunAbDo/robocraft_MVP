@@ -1,8 +1,8 @@
-import type { HumorLevel, OnboardingState } from '@friday/contracts';
+import { HumorLevel, OnboardingState } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { Skip } from './onboarding.domain.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { type Skip } from './onboarding.domain.js';
 
 export interface ProgressRecord {
   readonly memberId: string;

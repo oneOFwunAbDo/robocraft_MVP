@@ -1,4 +1,4 @@
-import { type ApprovalState, type RiskTier, SCREEN_CONFIRMED_TIERS } from '@friday/contracts';
+import { ApprovalState, RiskTier, SCREEN_CONFIRMED_TIERS } from '@friday/contracts';
 
 /** Allowed transitions (domain.md §5, Approval state machine). */
 export const TRANSITIONS: Readonly<Record<ApprovalState, readonly ApprovalState[]>> = {

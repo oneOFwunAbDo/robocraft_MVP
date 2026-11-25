@@ -1,7 +1,7 @@
-import type { AuthIdentity } from '@friday/adapter-kit';
-import type { MemberRole } from '@friday/contracts';
+import { type AuthIdentity } from '@friday/adapter-kit';
+import { MemberRole } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
-import type { PrismaService } from '../../platform/prisma.service.js';
+import { PrismaService } from '../../platform/prisma.service.js';
 
 export interface TenantRecord {
   id: string;

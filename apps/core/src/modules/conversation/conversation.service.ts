@@ -1,7 +1,7 @@
-import type { MessageDto } from '@friday/contracts';
+import { MessageDto } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
-import type { RealtimeHub } from '../../platform/realtime-hub.js';
-import type { ConversationRepository } from './conversation.repository.js';
+import { RealtimeHub } from '../../platform/realtime-hub.js';
+import { ConversationRepository } from './conversation.repository.js';
 
 @Injectable()
 export class ConversationService {

@@ -1,10 +1,10 @@
-import { type MeDto, RegisterDeviceBody } from '@friday/contracts';
+import { MeDto, RegisterDeviceBody } from '@friday/contracts';
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ZodPipe } from '../../platform/http.js';
-import type { AuditService } from '../audit/audit.service.js';
-import type { ConversationService } from '../conversation/conversation.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { ConversationService } from '../conversation/conversation.service.js';
 import { AuthGuard, CurrentPrincipal, type Principal, Roles } from '../tenancy/auth.guard.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 
 @Controller()
 @UseGuards(AuthGuard)

@@ -1,4 +1,4 @@
-import type { ApprovalState, RiskTier } from '@friday/contracts';
+import { ApprovalState, RiskTier } from '@friday/contracts';
 import {
   BadRequestException,
   ConflictException,
@@ -6,20 +6,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Clock } from '../../platform/clock.js';
-import { APP_CONFIG, type AppConfig } from '../../platform/config.js';
-import type { OutboxService } from '../../platform/outbox.service.js';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { RealtimeHub } from '../../platform/realtime-hub.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { AuditService } from '../audit/audit.service.js';
-import type { TenancyService } from '../tenancy/tenancy.service.js';
+import { Clock } from '../../platform/clock.js';
+import { APP_CONFIG, AppConfig } from '../../platform/config.js';
+import { OutboxService } from '../../platform/outbox.service.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { RealtimeHub } from '../../platform/realtime-hub.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
 import { needsScreenConfirmation, OPEN } from './approval.domain.js';
-import {
-  type ApprovalRecord,
-  type ApprovalsRepository,
-  toApprovalDto,
-} from './approvals.repository.js';
+import { type ApprovalRecord, ApprovalsRepository, toApprovalDto } from './approvals.repository.js';
 
 export interface ApprovalRequest {
   readonly toolCallId: string;

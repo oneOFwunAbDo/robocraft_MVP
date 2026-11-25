@@ -1,7 +1,7 @@
-import type { AuthIdentity } from '@friday/adapter-kit';
+import { type AuthIdentity } from '@friday/adapter-kit';
 import { Injectable } from '@nestjs/common';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { MemberRecord, TenancyRepository, TenantRecord } from './tenancy.repository.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { type MemberRecord, TenancyRepository, type TenantRecord } from './tenancy.repository.js';
 
 @Injectable()
 export class TenancyService {

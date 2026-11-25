@@ -2,7 +2,7 @@ import { Controller, ForbiddenException, Get, Param, Query, UseGuards } from '@n
 import { z } from 'zod';
 import { UuidPipe, ZodPipe } from '../../platform/http.js';
 import { AuthGuard, CurrentPrincipal, type Principal } from '../tenancy/auth.guard.js';
-import type { ConversationRepository } from './conversation.repository.js';
+import { ConversationRepository } from './conversation.repository.js';
 
 const Page = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),

@@ -1,7 +1,7 @@
-import type { ApprovalDto, ApprovalState, RiskTier } from '@friday/contracts';
+import { ApprovalDto, ApprovalState, RiskTier } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { TenantContext } from '../../platform/tenant-context.js';
 import { needsScreenConfirmation, sourcesOf } from './approval.domain.js';
 
 export interface ApprovalRecord {

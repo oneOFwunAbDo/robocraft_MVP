@@ -1,8 +1,8 @@
-import type { PolicyMode, RiskTier } from '@friday/contracts';
+import { PolicyMode, RiskTier } from '@friday/contracts';
 import { Injectable } from '@nestjs/common';
-import type { PrismaService } from '../../platform/prisma.service.js';
-import type { TenantContext } from '../../platform/tenant-context.js';
-import type { ActiveRule } from './policy.domain.js';
+import { PrismaService } from '../../platform/prisma.service.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { type ActiveRule } from './policy.domain.js';
 
 export interface RuleRecord extends ActiveRule {
   readonly id: string;

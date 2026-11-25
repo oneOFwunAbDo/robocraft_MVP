@@ -1,7 +1,7 @@
 import { Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { UuidPipe } from '../../platform/http.js';
 import { AuthGuard, CurrentPrincipal, type Principal, Roles } from '../tenancy/auth.guard.js';
-import type { PolicyService } from './policy.service.js';
+import { PolicyService } from './policy.service.js';
 
 @Controller('policy')
 @UseGuards(AuthGuard)

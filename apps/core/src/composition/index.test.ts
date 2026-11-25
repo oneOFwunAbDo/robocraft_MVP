@@ -1,0 +1,28 @@
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../platform/config.js';
+import { buildComposition, onPath } from './index.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'friday-cli-'));
+const fakeClaude = join(dir, 'claude');
+writeFileSync(fakeClaude, '#!/bin/sh\n');
+chmodSync(fakeClaude, 0o755);
+
+const config = loadConfig({ DATABASE_URL: 'postgresql://x@localhost/x', NODE_ENV: 'development' });
+const llm = (env: NodeJS.ProcessEnv) => buildComposition(config, env).defaults?.llm?.[0]?.adapterId;
+
+describe('LLM default', () => {
+  it('prefers the Claude Code CLI, then the API key, then the demo model', () => {
+    expect(llm({ PATH: dir, ANTHROPIC_API_KEY: 'sk-x' })).toBe('claude-code');
+    expect(llm({ PATH: '/nowhere', ANTHROPIC_API_KEY: 'sk-x' })).toBe('anthropic');
+    expect(llm({ PATH: '/nowhere' })).toBe('demo');
+    expect(llm({ PATH: '/nowhere', FRIDAY__LLM__COMMAND: fakeClaude })).toBe('claude-code');
+  });
+
+  it('finds executables only', () => {
+    expect(onPath('claude', { PATH: dir })).toBe(true);
+    expect(onPath('nope', { PATH: dir })).toBe(false);
+  });
+});

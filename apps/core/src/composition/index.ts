@@ -1,6 +1,9 @@
+import { accessSync, constants } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { type BindingInput } from '@friday/adapter-kit';
 import authDev from '@friday/plugin-auth-dev';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
+import llmClaudeCode from '@friday/plugin-llm-claude-code';
 import llmDemo from '@friday/plugin-llm-demo';
 import pushFcm from '@friday/plugin-push-fcm';
 import queuePgboss from '@friday/plugin-queue-pgboss';
@@ -22,7 +25,12 @@ export function buildComposition(
     supplier: [{ adapterId: 'demo' }],
   };
   if (config.NODE_ENV !== 'production') defaults.auth = [{ adapterId: 'dev' }];
-  if (env.ANTHROPIC_API_KEY) {
+  // The model, in order of preference (FRIDAY__LLM__ADAPTER picks one explicitly):
+  // the Claude Code CLI with its own login, the API with a key, then the offline demo model.
+  const claudeCli = env.FRIDAY__LLM__COMMAND ?? 'claude';
+  if (onPath(claudeCli, env)) {
+    defaults.llm = [{ adapterId: 'claude-code', config: { command: claudeCli } }];
+  } else if (env.ANTHROPIC_API_KEY) {
     defaults.llm = [{ adapterId: 'anthropic', config: { apiKey: env.ANTHROPIC_API_KEY } }];
   } else if (config.NODE_ENV !== 'production') {
     // No key: the offline demo model, so the app still works end to end.
@@ -32,8 +40,35 @@ export function buildComposition(
   if (env.FRIDAY__PUSH__ADAPTER) defaults.ring = [{ adapterId: 'push' }];
 
   return {
-    plugins: [authDev, llmAnthropic, llmDemo, pushFcm, queuePgboss, ringPush, supplierDemo],
+    plugins: [
+      authDev,
+      llmAnthropic,
+      llmClaudeCode,
+      llmDemo,
+      pushFcm,
+      queuePgboss,
+      ringPush,
+      supplierDemo,
+    ],
     defaults,
     env,
   };
+}
+
+/** True when `command` is an executable path, or found on PATH. */
+export function onPath(command: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const candidates = command.includes('/')
+    ? [command]
+    : (env.PATH ?? '')
+        .split(delimiter)
+        .filter(Boolean)
+        .map((dir) => join(dir, command));
+  return candidates.some((file) => {
+    try {
+      accessSync(file, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }

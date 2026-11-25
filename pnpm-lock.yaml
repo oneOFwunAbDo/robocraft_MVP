@@ -210,6 +210,9 @@ importers:
       '@friday/plugin-llm-anthropic':
         specifier: workspace:*
         version: link:../../plugins/llm-anthropic
+      '@friday/plugin-llm-claude-code':
+        specifier: workspace:*
+        version: link:../../plugins/llm-claude-code
       '@friday/plugin-llm-demo':
         specifier: workspace:*
         version: link:../../plugins/llm-demo
@@ -535,6 +538,28 @@ importers:
       ai:
         specifier: 7.0.179
         version: 7.0.179(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@friday/test-kit':
+        specifier: workspace:*
+        version: link:../../packages/test-kit
+      '@friday/tooling':
+        specifier: workspace:*
+        version: link:../../packages/tooling
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4))
+
+  plugins/llm-claude-code:
+    dependencies:
+      '@friday/adapter-kit':
+        specifier: workspace:*
+        version: link:../../packages/adapter-kit
+      '@friday/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       zod:
         specifier: 4.6.7
         version: 4.6.7

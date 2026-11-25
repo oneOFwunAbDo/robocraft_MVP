@@ -1,0 +1,29 @@
+{
+  "name": "@friday/adapter-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@friday/contracts": "workspace:*",
+    "@standard-schema/spec": "1.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@friday/tooling": "workspace:*"
+  }
+}

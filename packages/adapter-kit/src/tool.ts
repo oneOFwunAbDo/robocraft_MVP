@@ -1,0 +1,38 @@
+import type { RiskTier } from '@friday/contracts';
+import type { z } from 'zod';
+import type { Logger } from './logger.js';
+import type { PortToken } from './port.js';
+
+export interface ToolContext {
+  readonly tenantId: string;
+  readonly logger: Logger;
+  readonly signal: AbortSignal;
+  /** Resolves a port for this tenant. */
+  port<T extends object>(token: PortToken<T>): Promise<T>;
+}
+
+/** An action the agent can take. Every call passes the policy gate first (domain.md §3). */
+export interface ToolDefinition<I = unknown, O = unknown> {
+  readonly id: string;
+  /** Shown to the LLM. Say what the tool does and when to use it. */
+  readonly description: string;
+  readonly risk: RiskTier;
+  /**
+   * "slow" tools never run inside a spoken turn: they become a background task
+   * and Friday calls back with the result (domain.md §3, voice rule).
+   */
+  readonly latency: 'fast' | 'slow';
+  readonly input: z.ZodType<I>;
+  readonly output: z.ZodType<O>;
+  run(input: I, ctx: ToolContext): Promise<O>;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: registry stores tools of every input/output type
+export type AnyToolDefinition = ToolDefinition<any, any>;
+
+export function defineTool<I, O>(tool: ToolDefinition<I, O>): ToolDefinition<I, O> {
+  if (!/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/.test(tool.id)) {
+    throw new Error(`Tool id "${tool.id}" must look like "namespace.action"`);
+  }
+  return Object.freeze(tool);
+}

@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+  - plugins/*
+
+# dependency-cruiser needs the TypeScript compiler API, which TS 7.0's native
+# compiler doesn't provide. Give it a private TS 6 just for parsing; the project
+# itself still compiles with TS 7. Remove once TS 7.1 ships the API.
+packageExtensions:
+  dependency-cruiser:
+    dependencies:
+      typescript: 6.0.3

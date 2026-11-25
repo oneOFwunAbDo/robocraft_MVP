@@ -8,7 +8,9 @@
       "!**/.turbo",
       "!docs",
       "!**/src/generated",
-      "!**/routeTree.gen.ts"
+      "!**/routeTree.gen.ts",
+      "!apps/mobile/android",
+      "!apps/mobile/.expo"
     ]
   },
   "formatter": {

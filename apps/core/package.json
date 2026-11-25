@@ -19,6 +19,7 @@
     "@friday/contracts": "workspace:*",
     "@friday/plugin-auth-dev": "workspace:*",
     "@friday/plugin-llm-anthropic": "workspace:*",
+    "@friday/plugin-llm-demo": "workspace:*",
     "@friday/plugin-queue-pgboss": "workspace:*",
     "@friday/plugin-supplier-demo": "workspace:*",
     "@nestjs/common": "12.6.0",

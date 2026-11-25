@@ -46,9 +46,10 @@ module.exports = {
     },
     {
       name: 'no-circular',
+      comment: 'Type-only cycles (like a generated route tree typing its router) are allowed.',
       severity: 'error',
       from: {},
-      to: { circular: true },
+      to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
     },
   ],
   options: {

@@ -10,6 +10,9 @@ describe('dev tokens', () => {
       name: 'Ahmad',
     });
     expect(parseDevToken('dev:acme:lina')?.name).toBeUndefined();
+    expect(parseDevToken("dev:samis-bakery:sami:Sami:Sami's Bakery")?.orgName).toBe(
+      "Sami's Bakery",
+    );
   });
 
   it('rejects anything else', () => {

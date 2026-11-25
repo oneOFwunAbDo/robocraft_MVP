@@ -1,6 +1,7 @@
 import { type BindingInput } from '@friday/adapter-kit';
 import authDev from '@friday/plugin-auth-dev';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
+import llmDemo from '@friday/plugin-llm-demo';
 import queuePgboss from '@friday/plugin-queue-pgboss';
 import supplierDemo from '@friday/plugin-supplier-demo';
 import { type Composition } from '../platform/adapters.js';
@@ -19,8 +20,12 @@ export function buildComposition(
     supplier: [{ adapterId: 'demo' }],
   };
   if (config.NODE_ENV !== 'production') defaults.auth = [{ adapterId: 'dev' }];
-  if (env.ANTHROPIC_API_KEY)
+  if (env.ANTHROPIC_API_KEY) {
     defaults.llm = [{ adapterId: 'anthropic', config: { apiKey: env.ANTHROPIC_API_KEY } }];
+  } else if (config.NODE_ENV !== 'production') {
+    // No key: the offline demo model, so the app still works end to end.
+    defaults.llm = [{ adapterId: 'demo' }];
+  }
 
-  return { plugins: [authDev, llmAnthropic, queuePgboss, supplierDemo], defaults, env };
+  return { plugins: [authDev, llmAnthropic, llmDemo, queuePgboss, supplierDemo], defaults, env };
 }

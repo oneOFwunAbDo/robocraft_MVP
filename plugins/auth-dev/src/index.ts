@@ -3,16 +3,18 @@ import { z } from 'zod';
 
 /**
  * Sign-in for local development and demos without an identity provider.
- * A token is "dev:<org>:<user>[:<name>]", e.g. "dev:bakery:ahmad:Ahmad". Anyone can mint one,
+ * A token is "dev:<org>:<user>[:<name>[:<business name>]]", e.g. "dev:bakery:ahmad:Ahmad". Anyone can mint one,
  * so the adapter refuses to start in production.
  */
 export function parseDevToken(token: string): AuthIdentity | null {
-  const m = token.match(/^dev:([a-z0-9-]{1,40}):([a-z0-9-]{1,40})(?::([^:]{1,60}))?$/i);
+  const m = token.match(
+    /^dev:([a-z0-9-]{1,40}):([a-z0-9-]{1,40})(?::([^:]{1,60}))?(?::([^:]{1,80}))?$/i,
+  );
   if (!m) return null;
-  const [, org, user, name] = m;
+  const [, org, user, name, orgName] = m;
   return {
     orgId: `dev-${org}`,
-    orgName: org === 'bakery' ? 'Al-Nour Bakery' : `${org} (dev)`,
+    orgName: orgName ?? (org === 'bakery' ? 'Al-Nour Bakery' : `${org} (dev)`),
     userId: `dev-${org}-${user}`,
     ...(name ? { name } : {}),
   };

@@ -7,3 +7,7 @@ coverage/
 .env.*
 !.env.example
 apps/core/src/generated/
+test-results/
+playwright-report/
+.tanstack/
+.output/

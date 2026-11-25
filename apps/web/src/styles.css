@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: oklch(0.22 0.02 260);
+  --color-muted: oklch(0.52 0.02 260);
+  --color-line: oklch(0.91 0.01 260);
+  --color-paper: oklch(0.985 0.004 85);
+  --color-card: oklch(1 0 0);
+  --color-brand: oklch(0.62 0.16 45);
+  --color-brand-ink: oklch(0.99 0 0);
+  --color-good: oklch(0.6 0.14 150);
+  --color-bad: oklch(0.58 0.19 25);
+  --color-warn: oklch(0.78 0.14 80);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: oklch(0.94 0.01 260);
+    --color-muted: oklch(0.7 0.02 260);
+    --color-line: oklch(0.32 0.02 260);
+    --color-paper: oklch(0.18 0.015 260);
+    --color-card: oklch(0.23 0.015 260);
+  }
+}
+
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+@keyframes ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-12deg);
+  }
+  40% {
+    transform: rotate(12deg);
+  }
+  60% {
+    transform: rotate(-8deg);
+  }
+  80% {
+    transform: rotate(8deg);
+  }
+}
+.animate-ring {
+  animation: ring 1s ease-in-out infinite;
+}

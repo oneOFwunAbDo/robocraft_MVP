@@ -213,9 +213,15 @@ importers:
       '@friday/plugin-llm-demo':
         specifier: workspace:*
         version: link:../../plugins/llm-demo
+      '@friday/plugin-push-fcm':
+        specifier: workspace:*
+        version: link:../../plugins/push-fcm
       '@friday/plugin-queue-pgboss':
         specifier: workspace:*
         version: link:../../plugins/queue-pgboss
+      '@friday/plugin-ring-push':
+        specifier: workspace:*
+        version: link:../../plugins/ring-push
       '@friday/plugin-supplier-demo':
         specifier: workspace:*
         version: link:../../plugins/supplier-demo
@@ -452,6 +458,28 @@ importers:
         specifier: 5.1.1
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0))
 
+  plugins/push-fcm:
+    dependencies:
+      '@friday/adapter-kit':
+        specifier: workspace:*
+        version: link:../../packages/adapter-kit
+      '@friday/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@friday/test-kit':
+        specifier: workspace:*
+        version: link:../../packages/test-kit
+      '@friday/tooling':
+        specifier: workspace:*
+        version: link:../../packages/tooling
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0))
+
   plugins/queue-pgboss:
     dependencies:
       '@friday/adapter-kit':
@@ -463,6 +491,28 @@ importers:
       pg-boss:
         specifier: 12.39.0
         version: 12.39.0(@opentelemetry/api@1.10.0)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@friday/test-kit':
+        specifier: workspace:*
+        version: link:../../packages/test-kit
+      '@friday/tooling':
+        specifier: workspace:*
+        version: link:../../packages/tooling
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0))
+
+  plugins/ring-push:
+    dependencies:
+      '@friday/adapter-kit':
+        specifier: workspace:*
+        version: link:../../packages/adapter-kit
+      '@friday/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       zod:
         specifier: 4.6.7
         version: 4.6.7

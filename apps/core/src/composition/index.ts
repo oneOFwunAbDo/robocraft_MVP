@@ -2,7 +2,9 @@ import { type BindingInput } from '@friday/adapter-kit';
 import authDev from '@friday/plugin-auth-dev';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
 import llmDemo from '@friday/plugin-llm-demo';
+import pushFcm from '@friday/plugin-push-fcm';
 import queuePgboss from '@friday/plugin-queue-pgboss';
+import ringPush from '@friday/plugin-ring-push';
 import supplierDemo from '@friday/plugin-supplier-demo';
 import { type Composition } from '../platform/adapters.js';
 import { AppConfig } from '../platform/config.js';
@@ -26,6 +28,12 @@ export function buildComposition(
     // No key: the offline demo model, so the app still works end to end.
     defaults.llm = [{ adapterId: 'demo' }];
   }
+  // Phones ring through push, so ringing is on whenever push is configured (FRIDAY__PUSH__*).
+  if (env.FRIDAY__PUSH__ADAPTER) defaults.ring = [{ adapterId: 'push' }];
 
-  return { plugins: [authDev, llmAnthropic, llmDemo, queuePgboss, supplierDemo], defaults, env };
+  return {
+    plugins: [authDev, llmAnthropic, llmDemo, pushFcm, queuePgboss, ringPush, supplierDemo],
+    defaults,
+    env,
+  };
 }

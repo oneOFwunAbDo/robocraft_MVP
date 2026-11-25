@@ -28,7 +28,7 @@ describe('createApi', () => {
       getToken: () => 'tok',
       fetch: async (url, init) => {
         seen.push(
-          `${init?.method} ${String(url)} ${(init?.headers as Record<string, string>).authorization}`,
+          `${init?.method} ${String(url)} ${((init?.headers ?? {}) as Record<string, string>).authorization}`,
         );
         return String(url).endsWith('/me')
           ? Response.json({ tenant: {}, member: {}, defaultThreadId: 'x' })

@@ -68,13 +68,13 @@ classDiagram
 
 | Port | Lives in | Hackathon adapter | Later / alternatives |
 |---|---|---|---|
-| `LlmPort` | core | `anthropic` (AI SDK) | `openai`, `google`, `bedrock`, `openrouter`, local |
+| `LlmPort` | core | `anthropic` (AI SDK); `demo` (offline, rule-based, for demos and browser tests, refuses production) | `openai`, `google`, `bedrock`, `openrouter`, local |
 | `SttPort` | voice-worker | `deepgram` (direct or via LiveKit Inference) | `assemblyai`, `elevenlabs` |
 | `TtsPort` | voice-worker | `cartesia` or `inworld` | `elevenlabs`, `fish-audio` |
 | `RealtimeMediaPort` | core + worker | `livekit-cloud` | `livekit-selfhost`, `pipecat` |
-| `RingPort` (start a call to a member) | core | `livekit-app-ring` (VoIP push → in-app call) | `twilio-pstn`, `whatsapp-calling` (disabled) |
+| `RingPort` (start a call to a member) | core | `push` (high-priority FCM data push → in-app call notification) | `twilio-pstn`, `whatsapp-calling` (disabled) |
 | `PushPort` | core | `fcm` | `unifiedpush`, `webpush`, `apns` |
-| `AuthPort` | core | `clerk` | `better-auth`, `keycloak` |
+| `AuthPort` | core | `dev` (development tokens); `clerk` | `better-auth`, `keycloak` |
 | `QueuePort` / `SchedulerPort` | core | `pg-boss` | `bullmq`, `temporal`, `inngest` |
 | `EventBusPort` | core | `outbox-pgboss` | `nats`, `redis-streams` |
 | `MemoryPort` (vector + facts) | core | `pgvector` | `qdrant`, `turbopuffer` |

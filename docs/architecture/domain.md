@@ -204,6 +204,8 @@ stateDiagram-v2
     Notified --> Approved
     Notified --> Rejected
     Ringing --> Confirming: "yes" on call (T2/T3)
+    Pending --> Confirming: "yes" on a call the member started
+    Notified --> Confirming: "yes" on a call the member started
     Ringing --> Approved: "yes" on call (T0/T1)
     Ringing --> Rejected: "no" on call
     Confirming --> Approved: confirmed on screen (device unlock)
@@ -236,6 +238,10 @@ stateDiagram-v2
 ```
 
 **Voice can't approve money on its own.** Anyone holding the phone can say "yes". For `T2_FINANCIAL` and `T3_LEGAL_IRREVERSIBLE`, a spoken "yes" moves the approval to `Confirming`: the call screen shows the action ("Pay 640 JOD to Al-Nour Flour?") with a Confirm button behind the device's own unlock (Android `BiometricPrompt` with device-credential fallback). Friday says "Tap confirm on your screen" and stays on the line. A spoken "no" is always enough, because rejecting is the safe default. See ADR-0009.
+
+A tap on Approve in the app or web is already a deliberate on-screen act, so it goes straight to `Approved`; the mobile app still asks for device unlock first when money is involved.
+
+**Calls without a media server.** When no `MediaPort` adapter is bound, answering a call returns `mode: "browser"`. The client then speaks the brain protocol itself on `/brain` with the member's token (the web uses the browser's speech recognition and synthesis; the phone speaks replies and takes typed or tapped answers). Everything else, including `Confirming`, works the same as with LiveKit and the voice-worker.
 
 The `Task` lifecycle follows the same pattern: `Queued → Running → WaitingApproval → Running → Done | Failed | Cancelled`. Transitions are the only way to change state. Each one emits a domain event through the outbox.
 

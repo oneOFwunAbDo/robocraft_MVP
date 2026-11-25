@@ -81,6 +81,7 @@ export async function startHarness(llmScript: LlmScript): Promise<Harness> {
   const { port } = app.getHttpServer().address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${port}`;
   const outbox = app.get(OutboxService);
+  const sockets = new Set<WebSocket>();
 
   const harness: Harness = {
     app,
@@ -108,6 +109,8 @@ export async function startHarness(llmScript: LlmScript): Promise<Harness> {
       const ws = new WebSocket(
         `${baseUrl.replace('http', 'ws')}${path}?token=${encodeURIComponent(token)}`,
       );
+      sockets.add(ws);
+      ws.on('close', () => sockets.delete(ws));
       const events: unknown[] = [];
       const waiters: { pred: (e: unknown) => boolean; resolve: (e: unknown) => void }[] = [];
       ws.on('message', (raw) => {
@@ -153,6 +156,9 @@ export async function startHarness(llmScript: LlmScript): Promise<Harness> {
       };
     },
     async close() {
+      // Let socket close handlers (call hang-ups) finish before the database goes away.
+      for (const ws of sockets) ws.close();
+      await new Promise((r) => setTimeout(r, 200));
       await app.close();
       await db.drop();
     },

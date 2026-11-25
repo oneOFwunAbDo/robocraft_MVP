@@ -4,6 +4,8 @@ export interface RingRequest {
   readonly tenantId: string;
   readonly memberId: string;
   readonly callSessionId: string;
+  /** Push tokens of the member's registered devices. */
+  readonly deviceTokens: readonly string[];
   /** Spoken first when the call connects. */
   readonly reason: string;
   readonly approvalId?: string;

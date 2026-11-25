@@ -1,0 +1,252 @@
+import { BrainClient } from '@friday/api-client';
+import type { ApprovalDto, CallJoinDto } from '@friday/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
+import * as Speech from 'expo-speech';
+import { Room, RoomEvent } from 'livekit-client';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useClient, useServerEvents } from './client';
+import { unlockToConfirm } from './confirm';
+import { onCallNotificationResponse } from './push';
+
+export type CallPhase = 'idle' | 'ringing' | 'connecting' | 'live' | 'ended';
+export interface Line {
+  readonly id: number;
+  readonly who: 'you' | 'friday';
+  readonly text: string;
+  readonly turnId?: string;
+}
+
+interface CallState {
+  readonly phase: CallPhase;
+  readonly callSessionId: string | null;
+  readonly reason: string;
+  readonly mode: CallJoinDto['mode'] | null;
+  readonly lines: readonly Line[];
+  readonly confirm: ApprovalDto | null;
+  readonly note: string | null;
+}
+
+interface CallApi extends CallState {
+  startCall(): Promise<void>;
+  answer(): Promise<void>;
+  decline(): Promise<void>;
+  hangUp(): Promise<void>;
+  say(text: string): void;
+  confirmApproval(decision: 'approve' | 'reject'): Promise<void>;
+  dismiss(): void;
+}
+
+const idle: CallState = {
+  phase: 'idle',
+  callSessionId: null,
+  reason: '',
+  mode: null,
+  lines: [],
+  confirm: null,
+  note: null,
+};
+const CallContext = createContext<CallApi | null>(null);
+let seq = 0;
+
+/**
+ * Calls on the phone. With a media server (LiveKit) the voice-worker does speech; without one the
+ * phone speaks Friday's replies (expo-speech) and the person types or taps, over the brain protocol.
+ */
+export function CallProvider({ children }: { children: ReactNode }) {
+  const { api, socketUrl } = useClient();
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<CallState>(idle);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const brain = useRef<BrainClient | null>(null);
+  const room = useRef<Room | null>(null);
+  const pending = useRef('');
+
+  const patch = useCallback((p: Partial<CallState>) => setState((s) => ({ ...s, ...p })), []);
+
+  const teardown = useCallback(() => {
+    Speech.stop();
+    brain.current?.close('hangup');
+    brain.current = null;
+    void room.current?.disconnect();
+    room.current = null;
+  }, []);
+
+  /** Speaks whole sentences as they stream in. */
+  const speak = useCallback((text: string, flush: boolean) => {
+    pending.current += text;
+    const parts = pending.current.split(/(?<=[.!?؟])\s+/);
+    const rest = flush ? '' : (parts.pop() ?? '');
+    for (const p of parts) if (p.trim()) Speech.speak(p, { language: 'en' });
+    if (flush && rest.trim()) Speech.speak(rest);
+    pending.current = rest;
+  }, []);
+
+  const connect = useCallback(
+    async (join: CallJoinDto) => {
+      patch({ phase: 'connecting', callSessionId: join.callSessionId, mode: join.mode });
+      router.push('/call');
+      if (join.mode === 'livekit' && join.livekit) {
+        const r = new Room();
+        room.current = r;
+        r.on(RoomEvent.Disconnected, () => patch({ phase: 'ended' }));
+        await r.connect(join.livekit.url, join.livekit.token);
+        await r.localParticipant.setMicrophoneEnabled(true);
+        patch({ phase: 'live' });
+        return;
+      }
+      const b = new BrainClient(socketUrl('/brain'), join.callSessionId, {
+        onDelta: (turnId, text) => {
+          speak(text, false);
+          setState((s) => {
+            const last = s.lines.at(-1);
+            if (last?.who === 'friday' && last.turnId === turnId)
+              return {
+                ...s,
+                lines: [...s.lines.slice(0, -1), { ...last, text: last.text + text }],
+              };
+            return { ...s, lines: [...s.lines, { id: ++seq, who: 'friday', text, turnId }] };
+          });
+        },
+        onDone: () => speak('', true),
+        onError: (_c, message) => patch({ note: message }),
+        onAction: (action) => {
+          if (action === 'hangup') void api.endCall(join.callSessionId).catch(() => {});
+        },
+      });
+      brain.current = b;
+      await b.ready;
+      patch({ phase: 'live' });
+    },
+    [api, patch, socketUrl, speak],
+  );
+
+  const say = useCallback((text: string) => {
+    const b = brain.current;
+    if (!b?.open || !text.trim()) return;
+    Speech.stop(); // barge-in
+    pending.current = '';
+    b.cancel();
+    const turnId = b.turn(text.trim(), 'en');
+    setState((s) => ({
+      ...s,
+      lines: [...s.lines, { id: ++seq, who: 'you', text: text.trim(), turnId }],
+    }));
+  }, []);
+
+  const answerId = useCallback(
+    async (id: string) => {
+      try {
+        await Notifications.dismissNotificationAsync(id).catch(() => {});
+        await connect(await api.answerCall(id));
+      } catch (e) {
+        patch({ phase: 'ended', note: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    [api, connect, patch],
+  );
+
+  useServerEvents((e) => {
+    const s = stateRef.current;
+    if (e.type === 'call.incoming') {
+      if (s.phase === 'live' || s.phase === 'connecting') return;
+      setState({ ...idle, phase: 'ringing', callSessionId: e.callSessionId, reason: e.reason });
+      router.push('/call');
+    } else if (e.type === 'call.updated' && e.callSessionId === s.callSessionId) {
+      if (
+        e.state === 'Ended' ||
+        ((e.state === 'Missed' || e.state === 'Declined') && s.phase === 'ringing')
+      ) {
+        teardown();
+        patch({ phase: 'ended' });
+      }
+    } else if (e.type === 'approval.confirm') {
+      patch({ confirm: e.approval });
+    } else if (
+      e.type === 'approval.updated' &&
+      s.confirm?.id === e.approvalId &&
+      e.state !== 'Confirming'
+    ) {
+      patch({ confirm: null });
+    }
+  });
+
+  // Answer/Decline from the notification shown while the app was in the background.
+  const responded = useRef(false);
+  if (!responded.current) {
+    responded.current = true;
+    onCallNotificationResponse((action, call) => {
+      if (action === 'decline') void api.declineCall(call.callSessionId).catch(() => {});
+      else if (action === 'answer') void answerId(call.callSessionId);
+      else {
+        setState({
+          ...idle,
+          phase: 'ringing',
+          callSessionId: call.callSessionId,
+          reason: call.reason,
+        });
+        router.push('/call');
+      }
+    });
+  }
+
+  const value = useMemo<CallApi>(
+    () => ({
+      ...state,
+      startCall: async () => {
+        setState({ ...idle, phase: 'connecting' });
+        try {
+          await connect(await api.startCall());
+        } catch (e) {
+          patch({ phase: 'ended', note: e instanceof Error ? e.message : String(e) });
+        }
+      },
+      answer: async () => {
+        if (state.callSessionId) await answerId(state.callSessionId);
+      },
+      decline: async () => {
+        if (state.callSessionId) await api.declineCall(state.callSessionId).catch(() => {});
+        setState(idle);
+      },
+      hangUp: async () => {
+        const id = state.callSessionId;
+        teardown();
+        patch({ phase: 'ended' });
+        if (id) await api.endCall(id).catch(() => {});
+      },
+      say,
+      confirmApproval: async (decision) => {
+        const a = state.confirm;
+        if (!a) return;
+        if (decision === 'approve' && !(await unlockToConfirm(a.summary))) return;
+        await api.confirm(a.id, decision);
+        patch({ confirm: null });
+        void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+        say(
+          decision === 'approve'
+            ? '[I confirmed it on the screen.]'
+            : '[I cancelled it on the screen.]',
+        );
+      },
+      dismiss: () => setState(idle),
+    }),
+    [state, api, connect, patch, teardown, say, answerId, queryClient],
+  );
+  return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
+}
+
+export function useCall(): CallApi {
+  const c = useContext(CallContext);
+  if (!c) throw new Error('useCall outside CallProvider');
+  return c;
+}

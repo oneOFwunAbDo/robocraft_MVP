@@ -18,10 +18,17 @@ module.exports = {
     },
     {
       name: 'plugins-only-kit-and-contracts',
-      comment: 'Plugins may import only adapter-kit, contracts and their own vendor SDK.',
+      comment:
+        'Plugin source may import only adapter-kit, contracts and its vendor SDK. Tests may also use test-kit.',
+      severity: 'error',
+      from: { path: '^plugins/([^/]+)/src/', pathNot: '\\.test\\.ts$' },
+      to: { path: '^(apps/|packages/(?!adapter-kit|contracts)|plugins/(?!$1/))' },
+    },
+    {
+      name: 'plugin-tests-no-apps-or-other-plugins',
       severity: 'error',
       from: { path: '^plugins/([^/]+)/' },
-      to: { path: '^(apps/|packages/(?!adapter-kit|contracts)|plugins/(?!$1/))' },
+      to: { path: '^(apps/|plugins/(?!$1/))' },
     },
     {
       name: 'clients-only-contracts',
@@ -39,14 +46,15 @@ module.exports = {
     },
     {
       name: 'no-circular',
+      comment: 'Type-only cycles (like a generated route tree typing its router) are allowed.',
       severity: 'error',
       from: {},
-      to: { circular: true },
+      to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
     },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(dist|node_modules)/' },
+    exclude: { path: '(^|/)(dist|node_modules|generated)/' },
     tsPreCompilationDeps: true,
     combinedDependencies: true,
     enhancedResolveOptions: {

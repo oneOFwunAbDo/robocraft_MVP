@@ -1,0 +1,155 @@
+import { timingSafeEqual } from 'node:crypto';
+import { CoreToWorker, WorkerToCore } from '@friday/contracts';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { WebSocket } from 'ws';
+import { APP_CONFIG, AppConfig } from '../../platform/config.js';
+import { TenantContext } from '../../platform/tenant-context.js';
+import { AgentRuntime } from '../agent/agent-runtime.service.js';
+import { AuthService } from '../tenancy/auth.guard.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
+import { CallsService } from './calls.service.js';
+
+const safeEqual = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * The brain protocol endpoint (flows.md §2). The voice-worker connects with the service token;
+ * a browser call connects with the member's own token and may only open its own calls.
+ */
+@Injectable()
+export class BrainHandler {
+  readonly #log = new Logger('Brain');
+
+  constructor(
+    private readonly calls: CallsService,
+    private readonly agent: AgentRuntime,
+    private readonly auth: AuthService,
+    private readonly tenancy: TenancyService,
+    private readonly tenant: TenantContext,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  async handle(socket: WebSocket, token: string | null): Promise<void> {
+    const service = !!(
+      token &&
+      this.config.BRAIN_SERVICE_TOKEN &&
+      safeEqual(token, this.config.BRAIN_SERVICE_TOKEN)
+    );
+    const principal = service ? null : await this.auth.authenticate(token);
+    if (!service && !principal) return socket.close(4401, 'unauthorized');
+
+    const send = (m: CoreToWorker): void => {
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(m));
+    };
+    let session: { callSessionId: string; tenantId: string; memberId: string } | null = null;
+    let turn: AbortController | null = null;
+    let chain = Promise.resolve();
+
+    const run = (turnId: string, input: { speech: string } | { update: string }) => {
+      turn?.abort();
+      const controller = new AbortController();
+      turn = controller;
+      const s = session;
+      if (!s) return;
+      chain = chain.then(() =>
+        this.tenant.run({ tenantId: s.tenantId, memberId: s.memberId }, async () => {
+          if (controller.signal.aborted) return;
+          try {
+            await this.agent.voiceTurn(
+              s.callSessionId,
+              input,
+              (text) => send({ type: 'brain.delta', turnId, text }),
+              controller.signal,
+            );
+            send({ type: 'brain.done', turnId });
+          } catch (error) {
+            if (controller.signal.aborted) {
+              send({ type: 'brain.done', turnId });
+              return;
+            }
+            this.#log.error(`turn ${turnId} failed: ${String(error)}`);
+            send({
+              type: 'brain.error',
+              code: 'turn_failed',
+              message: 'Friday could not answer',
+              retryable: true,
+            });
+          }
+        }),
+      );
+    };
+
+    socket.on('message', async (raw) => {
+      let msg: WorkerToCore;
+      try {
+        msg = WorkerToCore.parse(JSON.parse(String(raw)));
+      } catch {
+        return send({
+          type: 'brain.error',
+          code: 'bad_message',
+          message: 'Invalid brain message',
+          retryable: false,
+        });
+      }
+      if (msg.type === 'brain.open') {
+        const call = await this.calls.findAnyTenant(msg.callSessionId);
+        if (
+          !call ||
+          (principal &&
+            (call.memberId !== principal.member.id || call.tenantId !== principal.tenant.id))
+        ) {
+          send({ type: 'brain.error', code: 'no_call', message: 'Unknown call', retryable: false });
+          return socket.close(4404, 'no call');
+        }
+        if (call.state !== 'Connected') {
+          send({
+            type: 'brain.error',
+            code: 'not_connected',
+            message: `Call is ${call.state}`,
+            retryable: false,
+          });
+          return socket.close(4409, 'not connected');
+        }
+        session = { callSessionId: call.id, tenantId: call.tenantId, memberId: call.memberId };
+        const member = await this.tenancy.member(call.tenantId, call.memberId);
+        run(
+          'greeting',
+          call.direction === 'outbound'
+            ? {
+                update: `${member.displayName} just answered your call. Greet them by name and say why you called.`,
+              }
+            : { update: `${member.displayName} just called you. Greet them briefly and warmly.` },
+        );
+        return;
+      }
+      if (!session)
+        return send({
+          type: 'brain.error',
+          code: 'not_open',
+          message: 'Send brain.open first',
+          retryable: false,
+        });
+      if (msg.type === 'brain.turn') run(msg.turnId, { speech: msg.text });
+      else if (msg.type === 'brain.cancel') turn?.abort();
+      else if (msg.type === 'brain.close') {
+        turn?.abort();
+        const s = session;
+        await this.tenant.run({ tenantId: s.tenantId, memberId: s.memberId }, () =>
+          this.calls.end(s.callSessionId),
+        );
+        socket.close(1000, 'closed');
+      }
+    });
+
+    socket.on('close', () => {
+      turn?.abort();
+      const s = session;
+      // A worker can reconnect mid-call, so only a browser hang-up ends the call.
+      if (s && !service) {
+        void this.tenant.run({ tenantId: s.tenantId, memberId: s.memberId }, () =>
+          this.calls.end(s.callSessionId),
+        );
+      }
+    });
+  }
+}

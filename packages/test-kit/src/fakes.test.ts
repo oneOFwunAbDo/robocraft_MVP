@@ -51,3 +51,21 @@ describe('createFakes', () => {
     expect(fakes.llm.requests).toHaveLength(2);
   });
 });
+
+describe('FakeQueue', () => {
+  it('runs delayed jobs only when the clock reaches them, and honours singleton keys', async () => {
+    const { FakeQueue } = await import('./fakes/queue.js');
+    const q = new FakeQueue();
+    const seen: string[] = [];
+    await q.work<{ n: string }>('q', async (job) => {
+      seen.push(job.data.n);
+    });
+    await q.send('q', { n: 'now' });
+    await q.send('q', { n: 'later' }, { delaySeconds: 30, singletonKey: 'k' });
+    expect(await q.send('q', { n: 'dupe' }, { singletonKey: 'k' })).toBeNull();
+    await q.runDue();
+    expect(seen).toEqual(['now']);
+    await q.advance(30_000);
+    expect(seen).toEqual(['now', 'later']);
+  });
+});

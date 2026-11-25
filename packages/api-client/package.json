@@ -1,0 +1,30 @@
+{
+  "name": "@friday/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@friday/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@friday/tooling": "workspace:*",
+    "@types/ws": "8.18.2",
+    "vitest": "5.1.1",
+    "ws": "8.23.0"
+  }
+}

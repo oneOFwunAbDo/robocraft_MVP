@@ -10,3 +10,8 @@ packageExtensions:
   dependency-cruiser:
     dependencies:
       typescript: 6.0.3
+
+# Packages allowed to run install scripts. Prisma downloads its engines on install.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true

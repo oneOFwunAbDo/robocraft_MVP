@@ -1,0 +1,76 @@
+import { expect, type Page, test } from '@playwright/test';
+
+/** Set SCREENSHOTS=<dir> to save a picture of each step, for reviewing the design. */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.SCREENSHOTS;
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
+};
+
+/**
+ * The MVP demo, in a browser: sign in → First Day cards → the daily check asks to spend 640 JOD →
+ * Friday rings → answer → say yes → confirm on screen → the order is placed.
+ */
+test('demo story', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Your name').fill('Sami');
+  await page.getByLabel('Business name').fill('E2E Bakery');
+  await page.getByRole('button', { name: "Start Friday's first day" }).click();
+
+  // Chapter 1 as cards.
+  await expect(page.getByRole('heading', { name: "Friday's First Day" })).toBeVisible();
+  const card = page.getByTestId('question');
+  await expect(card).toHaveAttribute('data-question', 'boss.humor');
+  await shot(page, '1-first-day');
+  await card.getByRole('button', { name: 'Full stand-up' }).click();
+  await expect(card).not.toHaveAttribute('data-question', 'boss.humor');
+  await expect(page.getByRole('progressbar', { name: 'Trust meter' })).not.toHaveAttribute(
+    'aria-valuenow',
+    '0',
+  );
+
+  // The daily check finds flour low and asks before spending.
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Run it now' }).click();
+  await page.getByRole('link', { name: /Approvals/ }).click();
+  const approval = page.getByTestId('approval').first();
+  await expect(approval).toContainText('640');
+  await expect(approval).toContainText('Flour');
+  await shot(page, '2-approvals');
+
+  // Nobody answered in the app, so Friday rings.
+  const ringing = page.getByRole('alertdialog', { name: 'Incoming call' });
+  await expect(ringing).toBeVisible({ timeout: 20_000 });
+  await shot(page, '3-ringing');
+  await ringing.getByRole('button', { name: 'Answer' }).click();
+
+  const callDialog = page.getByRole('dialog', { name: 'Call with Friday' });
+  const transcript = callDialog.getByTestId('call-transcript');
+  await expect(transcript).toContainText('640');
+
+  // A spoken yes (typed here) needs an on-screen confirm for money.
+  await callDialog.getByLabel('Say something').fill('Yes, go ahead');
+  await callDialog.getByRole('button', { name: 'Send' }).click();
+  await expect(transcript).toContainText('tap Confirm');
+  await shot(page, '4-confirm');
+  await callDialog.getByRole('button', { name: /Confirm 640/ }).click();
+  await callDialog.getByRole('button', { name: 'Hang up' }).click();
+  await callDialog.getByRole('button', { name: 'Close' }).click();
+
+  // Approved, and Friday reports the order in chat.
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByTestId('approval').first()).toContainText('Approved');
+  await page.getByRole('link', { name: 'Chat' }).click();
+  await expect(page.getByTestId('messages')).toContainText('is done', { timeout: 20_000 });
+  await shot(page, '5-chat');
+});
+
+test('chat streams replies', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Your name').fill('Lina');
+  await page.getByLabel('Business name').fill('Chat Cafe');
+  await page.getByRole('button', { name: "Start Friday's first day" }).click();
+  await page.getByRole('link', { name: 'Chat' }).click();
+  await page.getByLabel('Message Friday').fill('How is stock looking?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByTestId('messages')).toContainText('Running low on: Flour');
+});

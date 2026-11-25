@@ -6,6 +6,8 @@ export interface AdapterContext {
   readonly logger: Logger;
   /** null for system-wide instances. */
   readonly tenantId: string | null;
+  /** Resolves another port for the same scope, for adapters built on other ports (ring → push). */
+  resolve<T extends object>(port: PortToken<T>): Promise<T>;
 }
 
 export type Health =

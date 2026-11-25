@@ -136,7 +136,15 @@ export class AdapterResolver {
     for (const binding of bindings) {
       const factory = this.#registry.get(port, binding.adapterId);
       const config = await validateConfig(factory, binding.config);
-      const raw = await factory.create(config, { logger: this.#logger, tenantId: scope.tenantId });
+      const raw = await factory.create(config, {
+        logger: this.#logger,
+        tenantId: scope.tenantId,
+        resolve: (other) => {
+          if (other.id === port.id)
+            throw new Error(`Adapter ${port.id}/${binding.adapterId} can't resolve its own port`);
+          return this.resolve(other, scope);
+        },
+      });
       members.push({ adapterId: binding.adapterId, factory, raw });
     }
 

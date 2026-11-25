@@ -11,6 +11,7 @@ const request = (memberId: string): RingRequest => ({
   tenantId: '00000000-0000-4000-8000-000000000001',
   memberId,
   callSessionId: `contract-${memberId}`,
+  deviceTokens: ['contract-device'],
   reason: 'Contract test call',
 });
 

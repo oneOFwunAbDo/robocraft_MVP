@@ -1,0 +1,390 @@
+import {
+  type AnyToolDefinition,
+  type LlmMessage,
+  LlmPort,
+  type LlmToolCall,
+  type LlmToolSpec,
+  QueuePort,
+} from '@friday/adapter-kit';
+import type { MessageDto } from '@friday/contracts';
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { z } from 'zod';
+import type { Ports } from '../../platform/adapters.js';
+import type { TaskInfo, ToolCatalog } from '../../platform/agent-extensions.js';
+import type { OutboxService } from '../../platform/outbox.service.js';
+import type { RealtimeHub } from '../../platform/realtime-hub.js';
+import type { TenantContext } from '../../platform/tenant-context.js';
+import type { ApprovalsService } from '../approvals/approvals.service.js';
+import type { ConversationService } from '../conversation/conversation.service.js';
+import type { MemberNotifier } from '../notifications/member-notifier.js';
+import type { TenancyService } from '../tenancy/tenancy.service.js';
+import type { ContextBuilder } from './context-builder.js';
+import type { TaskRecord, TaskRepository } from './task.repository.js';
+import { AGENT_TASK_QUEUE, outcomeForModel, type ToolPipeline } from './tool-pipeline.js';
+
+const MAX_STEPS = 8;
+const HISTORY = 30;
+const FALLBACK = "Sorry, I couldn't finish that. Please try again in a moment.";
+
+export interface RunResult {
+  readonly text: string;
+  readonly waitingApproval: boolean;
+}
+
+/**
+ * The agent loop (domain.md §3): context → model → tool middleware → model … until it answers.
+ * One task per chat message, per call, per scheduled run. Tasks waiting for an approval resume
+ * when the ApprovalDecided event arrives.
+ */
+@Injectable()
+export class AgentRuntime implements OnApplicationBootstrap {
+  readonly #log = new Logger('AgentRuntime');
+  readonly #specs = new Map<string, LlmToolSpec>();
+  readonly #locks = new Map<string, Promise<unknown>>();
+
+  constructor(
+    private readonly ports: Ports,
+    private readonly tasks: TaskRepository,
+    private readonly pipeline: ToolPipeline,
+    private readonly context: ContextBuilder,
+    private readonly catalog: ToolCatalog,
+    private readonly conversation: ConversationService,
+    private readonly approvals: ApprovalsService,
+    private readonly notifier: MemberNotifier,
+    private readonly tenancy: TenancyService,
+    private readonly hub: RealtimeHub,
+    private readonly tenant: TenantContext,
+    private readonly outbox: OutboxService,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    this.outbox.subscribe('ApprovalDecided', (e) =>
+      this.tenant.run({ tenantId: e.tenantId, memberId: null }, () => this.resume(e.approvalId)),
+    );
+    const queue = await this.ports.optional(QueuePort);
+    await queue?.work<{ tenantId: string; taskId: string }>(AGENT_TASK_QUEUE, (job) =>
+      this.tenant.run({ tenantId: job.data.tenantId, memberId: null }, () =>
+        this.runQueued(job.data.taskId),
+      ),
+    );
+  }
+
+  // ── entry points ─────────────────────────────────────────────────────────
+
+  /** A chat message from a member. Streams deltas, stores both messages, returns Friday's reply. */
+  async chat(
+    memberId: string,
+    threadId: string,
+    text: string,
+    onDelta: (messageId: string, text: string) => void,
+    signal?: AbortSignal,
+    onAccepted?: (user: MessageDto) => void,
+  ): Promise<{ user: MessageDto; reply: MessageDto }> {
+    const history = await this.conversation.repo.recent(threadId, HISTORY);
+    const user = await this.conversation.repo.add(threadId, 'user', text);
+    onAccepted?.(user);
+    const task = await this.tasks.create({
+      memberId,
+      threadId,
+      origin: 'chat',
+      profile: 'chat',
+      goal: text,
+    });
+    const replyId = crypto.randomUUID();
+    const transcript = [...toLlmHistory(history), { role: 'user', text } as const];
+    const result = await this.#locked(task.taskId, () =>
+      this.#run(task, transcript, (d) => onDelta(replyId, d), signal),
+    );
+    const reply = await this.conversation.repo.add(
+      threadId,
+      'assistant',
+      result.text || FALLBACK,
+      replyId,
+    );
+    return { user, reply };
+  }
+
+  /** Starts the task that carries a call's conversation. */
+  startCall(
+    memberId: string,
+    threadId: string,
+    callSessionId: string,
+    goal: string,
+  ): Promise<TaskRecord> {
+    return this.tasks.create({
+      memberId,
+      threadId,
+      callSessionId,
+      origin: 'voice',
+      profile: 'voice',
+      goal,
+    });
+  }
+
+  /**
+   * One spoken turn. `speech` is what the person said; `update` is a system note instead,
+   * used for Friday's opening line ("the person just answered your call").
+   */
+  async voiceTurn(
+    callSessionId: string,
+    input: { speech: string } | { update: string },
+    onDelta: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const text = 'speech' in input ? input.speech : null;
+    const task = await this.tasks.findByCall(callSessionId);
+    if (!task) throw new Error(`No task for call ${callSessionId}`);
+    return this.#locked(task.taskId, async () => {
+      const fresh = (await this.tasks.find(task.taskId)) ?? task;
+      const transcript: LlmMessage[] = [
+        ...fresh.transcript,
+        { role: 'user', text: 'speech' in input ? input.speech : `[Update] ${input.update}` },
+      ];
+      if (text && fresh.threadId) await this.conversation.repo.add(fresh.threadId, 'user', text);
+      const result = await this.#run(fresh, transcript, onDelta, signal);
+      if (fresh.threadId && result.text)
+        await this.conversation.repo.add(fresh.threadId, 'assistant', result.text);
+      return result.text;
+    });
+  }
+
+  /** A task with no one to talk to: a schedule, a trigger, or work deferred from a call. */
+  async runBackground(
+    origin: 'schedule' | 'trigger',
+    memberId: string | null,
+    goal: string,
+  ): Promise<RunResult> {
+    const task = await this.tasks.create({
+      memberId,
+      threadId: null,
+      origin,
+      profile: 'background',
+      goal,
+    });
+    return this.#locked(task.taskId, () => this.#background(task));
+  }
+
+  async runQueued(taskId: string): Promise<void> {
+    const task = await this.tasks.find(taskId);
+    if (task?.state !== 'Running' || task.transcript.length > 0) return; // already ran
+    await this.#locked(taskId, () => this.#background(task));
+  }
+
+  /** Continues a task after its approval was decided. Idempotent: the outbox may deliver twice. */
+  async resume(approvalId: string): Promise<void> {
+    const approval = await this.approvals.find(approvalId);
+    if (!approval || !['Approved', 'Rejected', 'Expired'].includes(approval.state)) return;
+    const toolCall = await this.tasks.findToolCall(approval.toolCallId);
+    if (toolCall?.state !== 'WaitingApproval') return;
+
+    await this.#locked(approval.taskId, async () => {
+      const task = await this.tasks.find(approval.taskId);
+      if (!task) return;
+      const memberId = task.memberId ?? (await this.tenancy.owner(task.tenantId))?.id ?? null;
+      return this.tenant.run({ tenantId: task.tenantId, memberId }, async () => {
+        let note: string;
+        if (approval.state === 'Approved') {
+          const outcome = await this.pipeline.runApproved(
+            toolCall,
+            this.#tool(task, toolCall.toolId),
+            task,
+          );
+          note =
+            outcome.kind === 'result'
+              ? `[Update] The owner approved "${approval.summary}" and it is done. Result: ${JSON.stringify(outcome.output)}`
+              : `[Update] The owner approved "${approval.summary}", but it failed: ${outcome.kind === 'error' ? outcome.message : 'unknown error'}`;
+        } else {
+          await this.tasks.finishToolCall(toolCall.id, 'Rejected', null, approval.state);
+          note =
+            approval.state === 'Rejected'
+              ? `[Update] The owner said no to "${approval.summary}". Nothing was done.`
+              : `[Update] Nobody answered in time about "${approval.summary}", so nothing was done.`;
+        }
+        // The call may be over; the follow-up goes to the chat.
+        const followUp: TaskRecord = {
+          ...task,
+          profile: task.profile === 'voice' ? 'chat' : task.profile,
+        };
+        const result = await this.#run(
+          followUp,
+          [...task.transcript, { role: 'user', text: note }],
+          () => {},
+        );
+        if (memberId && result.text)
+          await this.#report(memberId, result.text, task.origin === 'chat' ? task.threadId : null);
+      });
+    });
+  }
+
+  // ── the loop ─────────────────────────────────────────────────────────────
+
+  async #run(
+    task: TaskRecord,
+    transcript: LlmMessage[],
+    onDelta: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<RunResult> {
+    const llm = await this.ports.get(LlmPort, task.tenantId);
+    const tools = this.#tools(task);
+    const specs = tools.map((t) => this.#spec(t));
+    const system = await this.context.system(task);
+    let text = '';
+    let waitingApproval = false;
+
+    try {
+      for (let step = 0; step < MAX_STEPS; step++) {
+        let stepText = '';
+        const calls: LlmToolCall[] = [];
+        for await (const event of llm.stream({
+          profile: task.profile,
+          system,
+          messages: transcript,
+          tools: specs,
+          ...(signal ? { signal } : {}),
+        })) {
+          if (event.type === 'text-delta') {
+            if (!stepText && text) onDelta(' ');
+            stepText += event.text;
+            onDelta(event.text);
+          } else if (event.type === 'tool-call') {
+            calls.push({ callId: event.callId, toolId: event.toolId, input: event.input });
+          }
+        }
+        transcript.push({
+          role: 'assistant',
+          text: stepText,
+          ...(calls.length ? { toolCalls: calls } : {}),
+        });
+        if (stepText) text = text ? `${text} ${stepText}` : stepText;
+        if (calls.length === 0) break;
+        for (const call of calls) {
+          const outcome = await this.pipeline.execute(
+            task,
+            call,
+            tools.find((t) => t.id === call.toolId),
+            signal,
+          );
+          if (outcome.kind === 'awaiting_approval') waitingApproval = true;
+          transcript.push({
+            role: 'tool',
+            callId: call.callId,
+            toolId: call.toolId,
+            output: outcomeForModel(outcome),
+          });
+        }
+      }
+    } catch (error) {
+      if (signal?.aborted) {
+        await this.tasks.save(task.taskId, {
+          state: 'Cancelled',
+          transcript: dropDanglingCalls(transcript),
+        });
+        throw error;
+      }
+      this.#log.error(
+        `task ${task.taskId} failed: ${error instanceof Error ? error.stack : String(error)}`,
+      );
+      await this.tasks.save(task.taskId, {
+        state: 'Failed',
+        error: String(error),
+        transcript: dropDanglingCalls(transcript),
+      });
+      return { text: text || FALLBACK, waitingApproval };
+    }
+
+    const open = waitingApproval || (await this.tasks.openApprovalsOf(task.taskId)) > 0;
+    await this.tasks.save(task.taskId, {
+      state:
+        task.origin === 'voice' && task.profile === 'voice'
+          ? 'Running'
+          : open
+            ? 'WaitingApproval'
+            : 'Done',
+      transcript,
+    });
+    return { text, waitingApproval: open };
+  }
+
+  async #background(task: TaskRecord): Promise<RunResult> {
+    const memberId = task.memberId ?? (await this.tenancy.owner(task.tenantId))?.id ?? null;
+    return this.tenant.run({ tenantId: task.tenantId, memberId }, async () => {
+      const result = await this.#run(task, [{ role: 'user', text: task.goal }], () => {});
+      if (memberId && result.text) await this.#report(memberId, result.text, null);
+      return result;
+    });
+  }
+
+  /** Posts Friday's message to the member's chat, and pushes it if they're not looking. */
+  async #report(memberId: string, text: string, threadId: string | null): Promise<void> {
+    await this.conversation.post(memberId, 'assistant', text, threadId ?? undefined);
+    if (!this.hub.isOnline(memberId)) {
+      await this.notifier.push(memberId, {
+        title: 'Friday',
+        body: text.length > 180 ? `${text.slice(0, 177)}…` : text,
+      });
+    }
+  }
+
+  #tools(task: TaskInfo): AnyToolDefinition[] {
+    return [...this.ports.registry.tools(), ...this.catalog.for(task)];
+  }
+
+  #tool(task: TaskInfo, id: string): AnyToolDefinition | undefined {
+    return this.#tools(task).find((t) => t.id === id);
+  }
+
+  #spec(tool: AnyToolDefinition): LlmToolSpec {
+    let spec = this.#specs.get(tool.id);
+    if (!spec) {
+      spec = {
+        id: tool.id,
+        description: tool.description,
+        inputSchema: z.toJSONSchema(tool.input, { target: 'draft-07', io: 'input' }) as Record<
+          string,
+          unknown
+        >,
+      };
+      this.#specs.set(tool.id, spec);
+    }
+    return spec;
+  }
+
+  /** One run per task at a time: a resume and a new turn on the same task must not interleave. */
+  async #locked<T>(taskId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.#locks.get(taskId) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(fn);
+    this.#locks.set(taskId, next);
+    try {
+      return await next;
+    } finally {
+      if (this.#locks.get(taskId) === next) this.#locks.delete(taskId);
+    }
+  }
+}
+
+/** Thread history as model messages: starts with the person, same-role messages merged. */
+export function toLlmHistory(messages: readonly MessageDto[]): LlmMessage[] {
+  const out: { role: 'user' | 'assistant'; text: string }[] = [];
+  for (const m of messages) {
+    const role = m.role === 'user' ? 'user' : 'assistant';
+    if (out.length === 0 && role === 'assistant') continue;
+    const last = out.at(-1);
+    if (last && last.role === role) last.text = `${last.text}\n\n${m.text}`;
+    else out.push({ role, text: m.text });
+  }
+  return out;
+}
+
+/**
+ * An aborted or failed step can leave tool calls without results, which the model API rejects
+ * on the next request. Drops unanswered calls, keeping the assistant's text.
+ */
+export function dropDanglingCalls(transcript: readonly LlmMessage[]): LlmMessage[] {
+  const answered = new Set(transcript.flatMap((m) => (m.role === 'tool' ? [m.callId] : [])));
+  return transcript.map((m) => {
+    if (m.role !== 'assistant' || !m.toolCalls?.length) return m;
+    const kept = m.toolCalls.filter((c) => answered.has(c.callId));
+    if (kept.length === m.toolCalls.length) return m;
+    return kept.length ? { ...m, toolCalls: kept } : { role: 'assistant', text: m.text };
+  });
+}

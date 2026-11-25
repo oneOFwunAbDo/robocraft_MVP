@@ -7,12 +7,13 @@ Each record is short: context, decision, consequences. A record is never edited 
 | 0001 | Ports & adapters with factory + registry for every external service | Accepted |
 | 0002 | Turborepo + pnpm monorepo, TypeScript/ESM everywhere | Accepted |
 | 0003 | In-app VoIP calls via LiveKit; no PSTN; Android only | Accepted |
-| 0004 | Prisma 8 (RC) contained behind repositories | Accepted, with risk |
+| 0004 | Prisma 8 (RC) contained behind repositories | Superseded by 0010 |
 | 0005 | Website + app as channels; WhatsApp deferred | Accepted |
 | 0006 | Postgres-only infrastructure (pg-boss, outbox, pgvector) | Accepted |
 | 0007 | APK distribution with flag-gated self-updates | Accepted |
 | 0008 | Game-style onboarding interview; it proposes policy, never activates it | Proposed |
 | 0009 | Voice can reject, but T2/T3 approvals need on-screen confirmation | Proposed |
+| 0010 | Use Prisma 7.10 until Prisma 8 is stable (ADR-0004's fallback) | Accepted |
 
 ---
 
@@ -140,3 +141,20 @@ See [architecture/onboarding.md](../architecture/onboarding.md).
 - The demo still works end to end on one call: say yes, tap, done.
 - One more approval state (`Confirming`) and one more call-screen component.
 - A tenant can't turn this off for now. Revisit if voice biometrics become reliable.
+
+## 0010 — Prisma 7.10 until Prisma 8 is stable
+
+Supersedes 0004's choice of version. The repository boundary from 0004 stays.
+
+**Context.**
+- Checked 2026-11-25: Prisma 8 (`prisma@8.0.0-rc.35`) isn't a new major of the same ORM. It's a new one (`@prisma/orm-postgres`, still `8.0.0-rc.25`), with a new "data contract" language and a toolchain built around Prisma's hosted platform.
+- There is no `@prisma/client` 8, and the only documentation shipped offline covers the hosting platform, not queries or migrations.
+- 0004 planned for this: "A blocking RC bug means falling back to 7.10.x, which rewrites the repositories but nothing else."
+
+**Decision.**
+- Use Prisma 7.10.1 with `@prisma/adapter-pg`, exact versions pinned.
+- Keep Prisma inside each module's `infrastructure/` repositories, as 0004 required.
+
+**Consequences.**
+- The MVP builds on a stable, documented ORM.
+- Moving to Prisma 8 after GA rewrites the repositories and the schema file, and nothing else.

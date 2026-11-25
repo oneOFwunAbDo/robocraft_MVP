@@ -1,0 +1,142 @@
+import { Module } from '@nestjs/common';
+import { AccountController } from './account/account.controller.js';
+import { AgentRuntime } from './agent/agent-runtime.service.js';
+import { ContextBuilder } from './agent/context-builder.js';
+import { TaskRepository } from './agent/task.repository.js';
+import { ToolPipeline } from './agent/tool-pipeline.js';
+import { ApprovalsController } from './approvals/approvals.controller.js';
+import { ApprovalsRepository } from './approvals/approvals.repository.js';
+import { ApprovalsService } from './approvals/approvals.service.js';
+import { AuditService } from './audit/audit.service.js';
+import { AutonomyController } from './autonomy/autonomy.controller.js';
+import { AutonomyService } from './autonomy/autonomy.service.js';
+import { BrainHandler } from './calls/brain.handler.js';
+import { CallsController } from './calls/calls.controller.js';
+import { CallsRepository } from './calls/calls.repository.js';
+import { CallsService } from './calls/calls.service.js';
+import { ChatHandler } from './conversation/chat.handler.js';
+import { ConversationController } from './conversation/conversation.controller.js';
+import { ConversationRepository } from './conversation/conversation.repository.js';
+import { ConversationService } from './conversation/conversation.service.js';
+import { EscalationService } from './escalation/escalation.service.js';
+import { MemberNotifier } from './notifications/member-notifier.js';
+import { OnboardingController } from './onboarding/onboarding.controller.js';
+import { OnboardingRepository } from './onboarding/onboarding.repository.js';
+import { OnboardingService } from './onboarding/onboarding.service.js';
+import { PolicyController } from './policy/policy.controller.js';
+import { PolicyRepository } from './policy/policy.repository.js';
+import { PolicyService } from './policy/policy.service.js';
+import { AuthGuard, AuthService } from './tenancy/auth.guard.js';
+import { TenancyRepository } from './tenancy/tenancy.repository.js';
+import { TenancyService } from './tenancy/tenancy.service.js';
+
+// One Nest module per bounded context (domain.md §1). Modules talk through exported services
+// and domain events; repositories stay private to their module.
+
+@Module({
+  providers: [TenancyRepository, TenancyService, AuthService, AuthGuard],
+  exports: [TenancyService, AuthService, AuthGuard],
+})
+export class TenancyModule {}
+
+@Module({ providers: [AuditService], exports: [AuditService] })
+export class AuditModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule],
+  controllers: [PolicyController],
+  providers: [PolicyRepository, PolicyService],
+  exports: [PolicyService],
+})
+export class PolicyModule {}
+
+@Module({
+  imports: [TenancyModule],
+  controllers: [ConversationController],
+  providers: [ConversationRepository, ConversationService],
+  exports: [ConversationService, ConversationRepository],
+})
+export class ConversationModule {}
+
+@Module({ imports: [TenancyModule], providers: [MemberNotifier], exports: [MemberNotifier] })
+export class NotificationsModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule],
+  controllers: [ApprovalsController],
+  providers: [ApprovalsRepository, ApprovalsService],
+  exports: [ApprovalsService],
+})
+export class ApprovalsModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule, PolicyModule, NotificationsModule],
+  controllers: [OnboardingController],
+  providers: [OnboardingRepository, OnboardingService],
+  exports: [OnboardingService],
+})
+export class OnboardingModule {}
+
+@Module({
+  imports: [
+    TenancyModule,
+    AuditModule,
+    PolicyModule,
+    ApprovalsModule,
+    ConversationModule,
+    NotificationsModule,
+  ],
+  providers: [TaskRepository, ToolPipeline, ContextBuilder, AgentRuntime, ChatHandler],
+  exports: [AgentRuntime, TaskRepository, ChatHandler],
+})
+export class AgentModule {}
+
+@Module({
+  imports: [
+    TenancyModule,
+    AuditModule,
+    AgentModule,
+    ApprovalsModule,
+    OnboardingModule,
+    ConversationModule,
+  ],
+  controllers: [CallsController],
+  providers: [CallsRepository, CallsService, BrainHandler],
+  exports: [CallsService, BrainHandler],
+})
+export class CallsModule {}
+
+@Module({
+  imports: [TenancyModule, ApprovalsModule, CallsModule, NotificationsModule, ConversationModule],
+  providers: [EscalationService],
+})
+export class EscalationModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule, AgentModule],
+  controllers: [AutonomyController],
+  providers: [AutonomyService],
+  exports: [AutonomyService],
+})
+export class AutonomyModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule, ConversationModule],
+  controllers: [AccountController],
+})
+export class AccountModule {}
+
+export const FEATURE_MODULES = [
+  TenancyModule,
+  AuditModule,
+  PolicyModule,
+  ConversationModule,
+  NotificationsModule,
+  ApprovalsModule,
+  OnboardingModule,
+  AgentModule,
+  CallsModule,
+  EscalationModule,
+  AutonomyModule,
+  AccountModule,
+];

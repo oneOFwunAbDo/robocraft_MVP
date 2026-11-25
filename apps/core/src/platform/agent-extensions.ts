@@ -1,0 +1,59 @@
+import type { AnyToolDefinition } from '@friday/adapter-kit';
+import { Injectable } from '@nestjs/common';
+
+/** What a tool or context contributor knows about the task it serves. */
+export interface TaskInfo {
+  readonly taskId: string;
+  readonly tenantId: string;
+  readonly memberId: string | null;
+  readonly origin: 'chat' | 'voice' | 'schedule' | 'trigger' | 'deferred';
+  readonly profile: 'voice' | 'chat' | 'background';
+  readonly callSessionId: string | null;
+}
+
+interface CoreTool {
+  readonly tool: AnyToolDefinition;
+  readonly available: (task: TaskInfo) => boolean;
+}
+
+/**
+ * Tools that core modules contribute (onboarding's profile.record, calls' approvals.decide).
+ * Modules register here at startup, so agent-runtime doesn't depend on them.
+ */
+@Injectable()
+export class ToolCatalog {
+  readonly #tools = new Map<string, CoreTool>();
+
+  register(tool: AnyToolDefinition, available: (task: TaskInfo) => boolean = () => true): void {
+    if (this.#tools.has(tool.id)) throw new Error(`Core tool ${tool.id} is already registered`);
+    this.#tools.set(tool.id, { tool, available });
+  }
+
+  for(task: TaskInfo): AnyToolDefinition[] {
+    return [...this.#tools.values()].filter((t) => t.available(task)).map((t) => t.tool);
+  }
+}
+
+export interface ContextSection {
+  readonly title: string;
+  readonly lines: readonly string[];
+}
+
+type Contributor = (task: TaskInfo) => Promise<ContextSection | null>;
+
+/** Sections modules add to Friday's system prompt (business profile, onboarding brief, pending approvals). */
+@Injectable()
+export class ContextContributors {
+  readonly #list: { order: number; fn: Contributor }[] = [];
+
+  /** Lower `order` comes first. Keep stable sections first so the prompt prefix stays cacheable. */
+  register(order: number, fn: Contributor): void {
+    this.#list.push({ order, fn });
+    this.#list.sort((a, b) => a.order - b.order);
+  }
+
+  async collect(task: TaskInfo): Promise<ContextSection[]> {
+    const sections = await Promise.all(this.#list.map((c) => c.fn(task)));
+    return sections.filter((s): s is ContextSection => s !== null && s.lines.length > 0);
+  }
+}

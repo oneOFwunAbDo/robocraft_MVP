@@ -1,0 +1,306 @@
+// Data model: docs/architecture/domain.md §2 and onboarding.md §6.
+// Only the infrastructure/ repositories of each module touch the generated client (ADR-0004/0010).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── tenancy ────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  authOrgId  String   @unique @map("auth_org_id")
+  name       String
+  currency   String   @default("JOD")
+  timezone   String   @default("Asia/Amman")
+  settings   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  members    Member[]
+
+  @@map("tenant")
+}
+
+model Member {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  authUserId  String   @map("auth_user_id")
+  role        String   // owner | manager | staff
+  displayName String   @map("display_name")
+  locale      String   @default("en")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  devices     Device[]
+
+  @@unique([tenantId, authUserId])
+  @@map("member")
+}
+
+model Device {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  memberId   String   @map("member_id") @db.Uuid
+  platform   String   // android | web
+  pushToken  String   @unique @map("push_token")
+  appVersion String?  @map("app_version")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
+
+  member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@map("device")
+}
+
+// ── platform ───────────────────────────────────────────────────────────────
+
+model AdapterBinding {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String?  @map("tenant_id") @db.Uuid // NULL = system default
+  port       String
+  adapterId  String   @map("adapter_id")
+  config     Json     @default("{}")
+  secretRefs Json     @default("{}") @map("secret_refs")
+  priority   Int      @default(0)
+  enabled    Boolean  @default(true)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([tenantId, port])
+  @@map("adapter_binding")
+}
+
+model FeatureFlag {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  key      String
+  tenantId String? @map("tenant_id") @db.Uuid // NULL = global
+  enabled  Boolean
+
+  @@unique([key, tenantId])
+  @@map("feature_flag")
+}
+
+model OutboxEvent {
+  id          BigInt    @id @default(autoincrement())
+  tenantId    String?   @map("tenant_id") @db.Uuid
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+  claimedAt   DateTime? @map("claimed_at") @db.Timestamptz
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+
+  @@index([publishedAt, id])
+  @@map("outbox_event")
+}
+
+model AuditEvent {
+  id       BigInt   @id @default(autoincrement())
+  tenantId String   @map("tenant_id") @db.Uuid
+  actor    String   // member:<id> | friday | system
+  action   String
+  data     Json
+  at       DateTime @default(now()) @db.Timestamptz
+
+  @@index([tenantId, at])
+  @@map("audit_event")
+}
+
+// ── policy ─────────────────────────────────────────────────────────────────
+
+model PolicyRule {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  riskTier    String    @map("risk_tier")
+  mode        String
+  spendLimit  Decimal?  @map("spend_limit") @db.Decimal(14, 3)
+  currency    String?
+  state       String    // Proposed | Active | Retired
+  source      String    // settings | onboarding | default
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
+  confirmedBy String?   @map("confirmed_by") @db.Uuid
+
+  @@index([tenantId, riskTier, state])
+  @@map("policy_rule")
+}
+
+// ── conversation & agent ───────────────────────────────────────────────────
+
+model Thread {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  memberId  String?   @map("member_id") @db.Uuid
+  kind      String    @default("chat") // chat | call | system
+  title     String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  messages  Message[]
+
+  @@index([tenantId, memberId])
+  @@map("thread")
+}
+
+model Message {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  threadId  String   @map("thread_id") @db.Uuid
+  role      String   // user | assistant | notice
+  text      String
+  data      Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  thread    Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@map("message")
+}
+
+model Task {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  memberId   String?    @map("member_id") @db.Uuid
+  threadId   String?    @map("thread_id") @db.Uuid
+  callSessionId String? @map("call_session_id") @db.Uuid
+  origin     String     // chat | voice | schedule | trigger | deferred
+  profile    String     // voice | chat | background
+  state      String     // Queued | Running | WaitingApproval | Done | Failed | Cancelled
+  goal       String
+  transcript Json       @default("[]") // LlmMessage[]
+  error      String?
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  toolCalls  ToolCall[]
+
+  @@index([tenantId, state])
+  @@map("task")
+}
+
+model ToolCall {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  taskId    String    @map("task_id") @db.Uuid
+  callId    String    @map("call_id")
+  toolId    String    @map("tool_id")
+  riskTier  String    @map("risk_tier")
+  input     Json
+  output    Json?
+  state     String    // Running | WaitingApproval | Succeeded | Failed | Rejected
+  error     String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  approval  Approval?
+
+  @@unique([taskId, callId])
+  @@map("tool_call")
+}
+
+// ── approvals & notifications ──────────────────────────────────────────────
+
+model Approval {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  toolCallId     String    @unique @map("tool_call_id") @db.Uuid
+  taskId         String    @map("task_id") @db.Uuid
+  state          String    // Pending | Notified | Ringing | Confirming | Approved | Rejected | Expired
+  riskTier       String    @map("risk_tier")
+  summary        String
+  amount         Decimal?  @db.Decimal(14, 3)
+  currency       String?
+  urgency        String    @default("normal") // normal | high
+  escalationStep Int       @default(0) @map("escalation_step")
+  decidedBy      String?   @map("decided_by") @db.Uuid
+  channel        String?   // app | web | voice
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  decidedAt      DateTime? @map("decided_at") @db.Timestamptz
+
+  toolCall       ToolCall  @relation(fields: [toolCallId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, state])
+  @@map("approval")
+}
+
+model Notification {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  memberId   String   @map("member_id") @db.Uuid
+  approvalId String?  @map("approval_id") @db.Uuid
+  channel    String   // ws | push | ring
+  status     String   // sent | failed | skipped
+  detail     String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([approvalId])
+  @@map("notification")
+}
+
+// ── calls ──────────────────────────────────────────────────────────────────
+
+model CallSession {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  memberId   String    @map("member_id") @db.Uuid
+  threadId   String    @map("thread_id") @db.Uuid
+  direction  String    // inbound (member calls Friday) | outbound (Friday calls member)
+  room       String
+  state      String    // Created | Ringing | Connected | Missed | Declined | Ended
+  reason     String?
+  approvalId String?   @map("approval_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz
+  endedAt    DateTime? @map("ended_at") @db.Timestamptz
+
+  @@index([tenantId, memberId])
+  @@map("call_session")
+}
+
+// ── memory & onboarding ────────────────────────────────────────────────────
+
+model ProfileSlot {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  memberId    String?   @map("member_id") @db.Uuid // set for per-person slots (name, humor)
+  key         String
+  value       Json
+  source      String    // voice | chat | card | inferred
+  confidence  Float     @default(1)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([tenantId, memberId, key])
+  @@map("profile_slot")
+}
+
+model OnboardingProgress {
+  memberId       String    @id @map("member_id") @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  state          String    // NotStarted | InProgress | Paused | Deferred | Essentials | Completed
+  humorLevel     String?   @map("humor_level") // off | light | full
+  trustXp        Int       @default(0) @map("trust_xp")
+  pausedAt       DateTime? @map("paused_at") @db.Timestamptz
+  nextNudgeAt    DateTime? @map("next_nudge_at") @db.Timestamptz
+  ignoredNudges  Int       @default(0) @map("ignored_nudges")
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("onboarding_progress")
+}
+
+model QuestionLog {
+  id         BigInt   @id @default(autoincrement())
+  tenantId   String   @map("tenant_id") @db.Uuid
+  memberId   String   @map("member_id") @db.Uuid
+  questionId String   @map("question_id")
+  channel    String   // voice | chat | card
+  outcome    String   // asked | answered | skipped | deferred | ignored
+  at         DateTime @default(now()) @db.Timestamptz
+
+  @@index([memberId, questionId])
+  @@map("question_log")
+}

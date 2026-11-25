@@ -11,6 +11,8 @@ Each record is short: context, decision, consequences. A record is never edited 
 | 0005 | Website + app as channels; WhatsApp deferred | Accepted |
 | 0006 | Postgres-only infrastructure (pg-boss, outbox, pgvector) | Accepted |
 | 0007 | APK distribution with flag-gated self-updates | Accepted |
+| 0008 | Game-style onboarding interview; it proposes policy, never activates it | Proposed |
+| 0009 | Voice can reject, but T2/T3 approvals need on-screen confirmation | Proposed |
 
 ---
 
@@ -101,3 +103,40 @@ Each record is short: context, decision, consequences. A record is never edited 
 **Consequences.**
 - Updates can be switched on later without a new app build.
 - The keystore must be protected and backed up.
+
+## 0008 — Game-style onboarding that proposes, never activates
+
+**Context.**
+- Friday needs a lot of information about the owner and the business before it can act usefully.
+- Long settings forms get abandoned, and many owners will hang up or skip on the first call.
+- Policy changes must never be assumed (Principle 6). Voice alone can't prove who is speaking.
+
+**Decision.**
+- Onboarding is an interview game ("Friday's First Day"): short chapters, mixed question formats, a trust meter, and a humor dial the owner sets. It runs on the first call or in the app.
+- Questions are typed data in `packages/contracts`. The LLM phrases them; answers are stored through `profile.*` tools as structured slots.
+- Skipped questions come back later through capped, backed-off nudges, or just in time when a task needs the answer.
+- Answers that affect money, autonomy or contact rules create `Proposed` policy rules. Only a confirmation in the app makes them `Active`.
+
+**Consequences.**
+- Friday can start working after one short chapter, and the profile keeps improving over time.
+- Jokes have to be written and reviewed per question, humor level and language (English and Arabic).
+- `POLICY_RULE` gains a `state` column, and there's one more module (`onboarding`) in `core`.
+
+See [architecture/onboarding.md](../architecture/onboarding.md).
+
+## 0009 — Voice approvals need on-screen confirmation for money and legal actions
+
+**Context.**
+- "Friday calls me" lets the owner decide by voice, which is the core of the product.
+- A voice on a call doesn't prove who is speaking. Anyone holding an unlocked, or ringing, phone can say "yes".
+- `T2_FINANCIAL` and `T3_LEGAL_IRREVERSIBLE` actions cost money or can't be undone.
+
+**Decision.**
+- A spoken "no" always rejects. A spoken "yes" approves `T0`/`T1` actions directly.
+- For `T2`/`T3`, a spoken "yes" moves the approval to `Confirming`. The call screen then shows the action with a Confirm button protected by the device's own unlock (`BiometricPrompt` with device-credential fallback). Friday stays on the call while the owner taps it.
+- The same rule covers policy answers given during onboarding (ADR-0008).
+
+**Consequences.**
+- The demo still works end to end on one call: say yes, tap, done.
+- One more approval state (`Confirming`) and one more call-screen component.
+- A tenant can't turn this off for now. Revisit if voice biometrics become reliable.

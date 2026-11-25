@@ -1,0 +1,103 @@
+# Architecture Decision Records
+
+Each record is short: context, decision, consequences. A record is never edited after it's accepted. To change a decision, write a new record that supersedes the old one.
+
+| # | Decision | Status |
+|---|---|---|
+| 0001 | Ports & adapters with factory + registry for every external service | Accepted |
+| 0002 | Turborepo + pnpm monorepo, TypeScript/ESM everywhere | Accepted |
+| 0003 | In-app VoIP calls via LiveKit; no PSTN; Android only | Accepted |
+| 0004 | Prisma 8 (RC) contained behind repositories | Accepted, with risk |
+| 0005 | Website + app as channels; WhatsApp deferred | Accepted |
+| 0006 | Postgres-only infrastructure (pg-boss, outbox, pgvector) | Accepted |
+| 0007 | APK distribution with flag-gated self-updates | Accepted |
+
+---
+
+## 0001 — Ports & adapters with factory + registry
+
+**Context.** Friday must swap or add vendors (LLM, STT, TTS, push, telephony, integrations) per deployment and per tenant. The project will be open source, so others will write adapters.
+
+**Decision.**
+- Every external capability is a port in `@friday/adapter-kit`.
+- Vendors are adapters created by factories that plugins register.
+- A resolver picks the adapter per `(port, tenant)` from layered, schema-validated config, and wraps it in standard decorators.
+
+**Consequences.**
+- The core never imports a vendor SDK.
+- Each new port needs a contract-test suite and a fake.
+- There's a little more boilerplate per vendor, in exchange for no core changes.
+
+## 0002 — Turborepo + pnpm, TypeScript ESM
+
+**Context.** The system has four apps (core, voice-worker, web, mobile) plus shared contracts and plugins, all in TypeScript.
+
+**Decision.**
+- pnpm 12 workspaces with Turborepo 2.11.
+- ESM-only to match NestJS 12.
+- TypeScript 7 if NestJS decorators and Prisma 8 compile with it on day 1; otherwise the last 6.x.
+
+**Consequences.**
+- One lockfile, typed contracts shared across apps, and affected-only CI.
+- Expo needs Metro configured for the monorepo, using the standard Expo monorepo setup.
+
+## 0003 — In-app VoIP calls, no PSTN, Android only
+
+**Context.** Calls to Jordanian mobiles over the phone network cost about $0.27–0.34/min plus number fees. The app is distributed as an APK.
+
+**Decision.**
+- All calls are LiveKit WebRTC calls inside the app.
+- "Friday calls me" = FCM high-priority push → self-managed `ConnectionService`.
+- Phone-network calling stays possible as a disabled `RingPort` adapter.
+
+**Consequences.**
+- About $0.03–0.05/min plus LLM cost instead of about $0.35+.
+- Needs a data connection.
+- Needs an Android onboarding checklist (battery optimisation, full-screen intent).
+- No iOS for now.
+
+## 0004 — Prisma 8 release candidate behind repositories
+
+**Context.** The team wants Prisma 8. As of 2026-11-25, npm's `prisma@latest` is `8.0.0-rc.35`; the latest stable 7.x is `7.10.1`. Prisma 8 changes query syntax (builder style).
+
+**Decision.**
+- Use Prisma 8 RC, with exact versions pinned.
+- Only `infrastructure/` repositories inside each `core` module touch Prisma. Domain and application code depend on repository interfaces.
+
+**Consequences.**
+- A blocking RC bug means falling back to 7.10.x, which rewrites the repositories but nothing else.
+- Upgrade to 8.0.0 GA as soon as it ships.
+
+## 0005 — Website and app first; WhatsApp deferred
+
+**Context.**
+- WhatsApp service messages are charged per message since 2026-10-01.
+- Proactive messages need paid templates.
+- Since 2026-01-15, Meta restricts general-purpose AI assistants on the WhatsApp Business Platform.
+
+**Decision.**
+- Own channels (app and web) are primary.
+- WhatsApp may come later as a narrow notification/calling plugin, after a review of Meta's policy.
+
+**Consequences.** Zero per-message cost and no platform-policy risk to the core product.
+
+## 0006 — Postgres-only infrastructure
+
+**Decision.**
+- PostgreSQL 18 holds relational data, pgvector memory, the pg-boss queues/schedules and the transactional outbox.
+- Redis, NATS or Temporal are added later only as alternative adapters.
+
+**Consequences.**
+- One database to run, back up and test with Testcontainers.
+- Throughput is enough for hackathon and early production.
+
+## 0007 — APK distribution with flag-gated self-updates
+
+**Decision.**
+- `AppUpdatePort` with `none` (default), `github-releases` and `self-hosted` adapters, controlled by feature flags.
+- The GitHub token stays on the server.
+- Updates are verified by sha256 and the signing certificate.
+
+**Consequences.**
+- Updates can be switched on later without a new app build.
+- The keystore must be protected and backed up.

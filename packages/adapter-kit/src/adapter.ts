@@ -1,0 +1,32 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import type { Logger } from './logger.js';
+import type { PortToken } from './port.js';
+
+export interface AdapterContext {
+  readonly logger: Logger;
+  /** null for system-wide instances. */
+  readonly tenantId: string | null;
+}
+
+export type Health =
+  | { readonly status: 'up'; readonly latencyMs?: number }
+  | { readonly status: 'down'; readonly reason: string };
+
+/** Creates instances of one vendor's implementation of a port. */
+export interface AdapterFactory<T extends object, C = unknown> {
+  readonly port: PortToken<T>;
+  readonly id: string;
+  readonly configSchema: StandardSchemaV1<unknown, C>;
+  create(config: C, ctx: AdapterContext): T | Promise<T>;
+  healthCheck?(instance: T): Promise<Health>;
+  dispose?(instance: T): void | Promise<void>;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: registry stores factories of every config type
+export type AnyAdapterFactory = AdapterFactory<object, any>;
+
+export function defineAdapter<T extends object, C>(
+  factory: AdapterFactory<T, C>,
+): AdapterFactory<T, C> {
+  return Object.freeze(factory);
+}

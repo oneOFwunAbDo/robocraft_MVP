@@ -1,0 +1,11 @@
+{
+  "name": "@friday/tooling",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "tsconfig.base.json",
+    "vitest.shared.ts",
+    "dependency-cruiser.cjs"
+  ]
+}

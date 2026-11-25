@@ -1,0 +1,26 @@
+{
+  "name": "friday",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "depcruise": "depcruise apps packages plugins --config packages/tooling/dependency-cruiser.cjs",
+    "check": "pnpm lint && pnpm depcruise && turbo run typecheck test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "24.19.2",
+    "dependency-cruiser": "18.9.0",
+    "turbo": "2.11.13",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

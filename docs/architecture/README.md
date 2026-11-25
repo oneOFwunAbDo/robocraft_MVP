@@ -91,7 +91,7 @@ flowchart TB
 | Runtime | Node.js | 24 LTS | NestJS 12 needs ≥ 20.19 |
 | Package manager | pnpm | 12.23 | workspaces |
 | Monorepo | Turborepo | 2.11 | task graph and caching |
-| Language | TypeScript | 7.0 (fallback: last 6.x) | Confirm on day 1 that NestJS decorators and Prisma 8 compile under the TS 7 native compiler. Fall back if not. |
+| Language | TypeScript | 7.0 | Checked 2026-11-25: NestJS 12.6 decorators and DI work under the TS 7 native compiler. Prisma 8 still to check. dependency-cruiser gets a private TS 6, because TS 7.0 has no compiler API yet. |
 | Backend | NestJS | 12.6 | ESM-only, Standard Schema validation, Vitest default, native observability |
 | ORM | Prisma | **8.0.0-rc.35** ⚠️ | Still a release candidate. Stable is 7.10.1. Only the `infrastructure/` repositories inside each `core` module touch Prisma, so the version can change without touching the domain (see ADR-0004). |
 | Database | PostgreSQL + pgvector | 18 | PG 19 shipped 2026-11-19. Move to it after 19.1 and once Prisma and hosting confirm support. |

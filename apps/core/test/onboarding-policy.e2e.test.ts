@@ -23,7 +23,11 @@ function script(req: LlmRequest): readonly LlmEvent[] {
       return say('Nothing else to do.');
     }
     if (last?.role === 'user' && last.text.startsWith('[Update]')) return say('Noted.');
-    return callTool('supplier.placeOrder', { sku: 'flour-25kg', qty: qtyFrom(req) }, `order-${qtyFrom(req)}`);
+    return callTool(
+      'supplier.placeOrder',
+      { sku: 'flour-25kg', qty: qtyFrom(req) },
+      `order-${qtyFrom(req)}`,
+    );
   }
   if (req.profile === 'chat') {
     if (last?.role === 'tool') return say('Got it, Sami!');
@@ -33,7 +37,9 @@ function script(req: LlmRequest): readonly LlmEvent[] {
   if (req.profile === 'voice') {
     if (last?.role === 'tool') return say('Okay, I will not order it.');
     if (last?.role === 'user' && /no/i.test(last.text)) {
-      const context = [req.system, ...req.messages.map((m) => ('text' in m ? m.text : ''))].join('\n');
+      const context = [req.system, ...req.messages.map((m) => ('text' in m ? m.text : ''))].join(
+        '\n',
+      );
       const id = /Pending approval ([0-9a-f-]{36})/.exec(context)?.[1] ?? '';
       return callTool('approvals.decide', { approvalId: id, decision: 'reject' });
     }
@@ -48,7 +54,12 @@ describe('onboarding, policy and the ladder', () => {
 
   beforeAll(async () => {
     h = await startHarness((req) => script(req));
-    token = h.fakes.auth.issue({ userId: 'u1', orgId: 'org-2', orgName: 'Corner Bakery', name: 'Sami' });
+    token = h.fakes.auth.issue({
+      userId: 'u1',
+      orgId: 'org-2',
+      orgName: 'Corner Bakery',
+      name: 'Sami',
+    });
     me = await h.http<MeDto>(token, 'GET', '/me');
   });
   afterAll(async () => {
@@ -70,14 +81,22 @@ describe('onboarding, policy and the ladder', () => {
     expect(p.humorLevel).toBe('full');
     expect(p.state).toBe('InProgress');
     await expect(
-      h.http(token, 'POST', '/onboarding/answers', { questionId: 'boss.language', value: 'klingon' }),
+      h.http(token, 'POST', '/onboarding/answers', {
+        questionId: 'boss.language',
+        value: 'klingon',
+      }),
     ).rejects.toThrow(/400/);
   });
 
   it('records answers given in chat through the profile tool', async () => {
     const chat = await h.connect('/ws', token);
     await chat.next((e) => e.type === 'ready');
-    chat.send({ type: 'message.send', threadId: me.defaultThreadId, clientMessageId: 'x', text: 'Call me Sami' });
+    chat.send({
+      type: 'message.send',
+      threadId: me.defaultThreadId,
+      clientMessageId: 'x',
+      text: 'Call me Sami',
+    });
     await chat.next((e) => e.type === 'message.done');
     const p = await h.http<OnboardingProgressDto>(token, 'GET', '/onboarding');
     expect(p.next).not.toContain('boss.name');
@@ -90,7 +109,12 @@ describe('onboarding, policy and the ladder', () => {
       value: 300,
     });
     const rule = p.proposedRules[0];
-    expect(rule).toMatchObject({ riskTier: 'T2_FINANCIAL', mode: 'ASK_ABOVE_LIMIT', spendLimit: 300, currency: 'JOD' });
+    expect(rule).toMatchObject({
+      riskTier: 'T2_FINANCIAL',
+      mode: 'ASK_ABOVE_LIMIT',
+      spendLimit: 300,
+      currency: 'JOD',
+    });
     if (!rule) return;
 
     // While it's only proposed, even a small order still asks (T2 default: always ask).
@@ -135,9 +159,13 @@ describe('onboarding, policy and the ladder', () => {
     expect(join.mode).toBe('browser');
     const brain = await h.connect('/brain', token);
     brain.send({ type: 'brain.open', version: 1, callSessionId: join.callSessionId });
-    await brain.next((e: { type: string; turnId?: string }) => e.type === 'brain.done' && e.turnId === 'greeting');
+    await brain.next(
+      (e: { type: string; turnId?: string }) => e.type === 'brain.done' && e.turnId === 'greeting',
+    );
     brain.send({ type: 'brain.turn', turnId: 't1', text: 'No, do not order it', lang: 'en' });
-    await brain.next((e: { type: string; turnId?: string }) => e.type === 'brain.done' && e.turnId === 't1');
+    await brain.next(
+      (e: { type: string; turnId?: string }) => e.type === 'brain.done' && e.turnId === 't1',
+    );
     brain.close();
     await h.settle();
     const after = await h.http<ApprovalDto>(token, 'GET', `/approvals/${approval?.id}`);

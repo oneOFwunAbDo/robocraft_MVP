@@ -57,17 +57,92 @@ erDiagram
   TENANT ||--o{ AUDIT_EVENT : logs
   TENANT ||--o{ OUTBOX_EVENT : emits
 
-  TENANT { uuid id; text clerk_org_id; text name; jsonb settings }
-  MEMBER { uuid id; uuid tenant_id; text clerk_user_id; text role; text locale }
-  DEVICE { uuid id; uuid member_id; text platform; text push_token; text app_version }
-  ADAPTER_BINDING { uuid id; uuid tenant_id; text port; text adapter_id; jsonb config; int priority; bool enabled }
-  POLICY_RULE { uuid id; uuid tenant_id; text risk_tier; text mode; numeric spend_limit; text currency }
-  TASK { uuid id; uuid tenant_id; text origin; text state; jsonb plan }
-  TOOL_CALL { uuid id; uuid task_id; text tool_id; text risk_tier; jsonb input; jsonb output; text state }
-  APPROVAL { uuid id; uuid tool_call_id; text state; text decided_by; text channel; timestamptz expires_at }
-  CALL_SESSION { uuid id; uuid member_id; text direction; text room; text state; int duration_s }
-  MEMORY_ITEM { uuid id; uuid tenant_id; text kind; text content; vector embedding }
-  AUDIT_EVENT { bigint id; uuid tenant_id; text actor; text action; jsonb data; timestamptz at }
+  TENANT {
+    uuid id
+    text clerk_org_id
+    text name
+    jsonb settings
+  }
+  MEMBER {
+    uuid id
+    uuid tenant_id
+    text clerk_user_id
+    text role
+    text locale
+  }
+  DEVICE {
+    uuid id
+    uuid member_id
+    text platform
+    text push_token
+    text app_version
+  }
+  ADAPTER_BINDING {
+    uuid id
+    uuid tenant_id "NULL = system default"
+    text port
+    text adapter_id
+    jsonb config
+    jsonb secret_refs "pointers into SecretsPort"
+    int priority "orders fallback chains"
+    bool enabled
+  }
+  POLICY_RULE {
+    uuid id
+    uuid tenant_id
+    text risk_tier
+    text mode
+    numeric spend_limit
+    text currency
+    text state "Proposed | Active | Retired"
+  }
+  TASK {
+    uuid id
+    uuid tenant_id
+    text origin
+    text state
+    jsonb plan
+  }
+  TOOL_CALL {
+    uuid id
+    uuid task_id
+    text tool_id
+    text risk_tier
+    jsonb input
+    jsonb output
+    text state
+  }
+  APPROVAL {
+    uuid id
+    uuid tool_call_id
+    text state
+    text decided_by
+    text channel
+    timestamptz expires_at
+  }
+  CALL_SESSION {
+    uuid id
+    uuid member_id
+    text direction
+    text room
+    text state
+    int duration_s
+  }
+  MEMORY_ITEM {
+    uuid id
+    uuid tenant_id
+    text kind
+    text content
+    vector embedding
+  }
+  AUDIT_EVENT {
+    bigint id
+    uuid tenant_id
+    text actor
+    text action
+    jsonb data
+    timestamptz at
+  }
 ```
 
 **Multi-tenancy rules:**
@@ -122,14 +197,22 @@ stateDiagram-v2
   state Approval {
     [*] --> Pending
     Pending --> Notified: escalation step sent
+    Pending --> Approved: decided before first step
+    Pending --> Rejected
     Notified --> Ringing: urgency high / no response
     Ringing --> Notified: missed call → next step
     Notified --> Approved
     Notified --> Rejected
-    Ringing --> Approved: decided on call
-    Ringing --> Rejected
+    Ringing --> Confirming: "yes" on call (T2/T3)
+    Ringing --> Approved: "yes" on call (T0/T1)
+    Ringing --> Rejected: "no" on call
+    Confirming --> Approved: confirmed on screen (device unlock)
+    Confirming --> Rejected: cancelled on screen
+    Confirming --> Notified: call ended unconfirmed
     Pending --> Expired: deadline
     Notified --> Expired
+    Ringing --> Expired
+    Confirming --> Expired
     Approved --> [*]
     Rejected --> [*]
     Expired --> [*]
@@ -152,6 +235,8 @@ stateDiagram-v2
   }
 ```
 
+**Voice can't approve money on its own.** Anyone holding the phone can say "yes". For `T2_FINANCIAL` and `T3_LEGAL_IRREVERSIBLE`, a spoken "yes" moves the approval to `Confirming`: the call screen shows the action ("Pay 640 JOD to Al-Nour Flour?") with a Confirm button behind the device's own unlock (Android `BiometricPrompt` with device-credential fallback). Friday says "Tap confirm on your screen" and stays on the line. A spoken "no" is always enough, because rejecting is the safe default. See ADR-0009.
+
 The `Task` lifecycle follows the same pattern: `Queued → Running → WaitingApproval → Running → Done | Failed | Cancelled`. Transitions are the only way to change state. Each one emits a domain event through the outbox.
 
 ## 6. Escalation ladder (notification strategy)
@@ -160,7 +245,7 @@ The approval's urgency and the member's preferences decide which steps run:
 
 1. In-app message on the WebSocket, if a client is connected.
 2. Push notification (FCM) with Approve/Reject actions.
-3. **Ring the device** with `RingPort`, so Friday calls and asks.
+3. **Ring the device** with `RingPort`, so Friday calls and asks. T2/T3 approvals still need an on-screen confirmation during the call (§5).
 4. Repeat for the next member with the required role.
 5. Expire, and the default action is **do nothing**.
 

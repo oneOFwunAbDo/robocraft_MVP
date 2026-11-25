@@ -120,7 +120,7 @@ Answers that affect autonomy, money or contact rules never take effect directly 
 
 1. Scenario answers (chapter 5) and spend limits (chapter 3) create `POLICY_RULE`s in state **`Proposed`**.
 2. At the end of the chapter, the app shows a plain, joke-free **summary screen**: "Here's what I understood. Friday may spend up to 200 JOD per order without asking. ✅ Confirm / ✏️ Edit."
-3. Only a confirmation in the app, from a member with the right role, makes a rule `Active`. Answers given by voice are always confirmed in the app, because anyone holding the phone can talk.
+3. Only a confirmation in the app, from a member with the right role, makes a rule `Active`. Answers given by voice are always confirmed in the app, because anyone holding the phone can talk. This is the same rule as voice approvals ([domain.md §5](domain.md#5-state-machines), ADR-0009).
 4. Until confirmed, the safe defaults from [domain.md §4](domain.md#4-policy-and-autonomy) apply: T2 and T3 always ask.
 
 Every recorded slot and rule change is written to `audit` with its source (`voice`, `chat`, `card`, `inferred`).
@@ -135,14 +135,39 @@ erDiagram
   MEMBER ||--o{ QUESTION_LOG : was_asked
   POLICY_RULE }o--o| PROFILE_SLOT : proposed_from
 
-  PROFILE_SLOT { uuid id; uuid tenant_id; uuid member_id; text key; jsonb value; text source; real confidence; timestamptz confirmed_at }
-  ONBOARDING_PROGRESS { uuid member_id; text state; text humor_level; jsonb chapters; int trust_xp; timestamptz paused_at; timestamptz next_nudge_at; int ignored_nudges }
-  QUESTION_LOG { bigint id; uuid member_id; text question_id; text channel; text outcome; timestamptz at }
+  PROFILE_SLOT {
+    uuid id
+    uuid tenant_id
+    uuid member_id
+    text key
+    jsonb value
+    text source
+    real confidence
+    timestamptz confirmed_at
+  }
+  ONBOARDING_PROGRESS {
+    uuid member_id
+    text state
+    text humor_level
+    jsonb chapters
+    int trust_xp
+    timestamptz paused_at
+    timestamptz next_nudge_at
+    int ignored_nudges
+  }
+  QUESTION_LOG {
+    bigint id
+    uuid member_id
+    text question_id
+    text channel
+    text outcome
+    timestamptz at
+  }
 ```
 
 - `PROFILE_SLOT.key` matches the question's `slot`. One slot can be filled by several questions, or inferred from activity (for example, the currency from the first invoice). An inferred value has a lower `confidence` and gets confirmed later.
 - `QUESTION_LOG` (outcomes: `answered`, `skipped`, `deferred`, `ignored`) stops Friday asking the same thing twice and drives the backoff.
-- `POLICY_RULE` gains a `state` column (`Proposed | Active | Retired`).
+- `POLICY_RULE.state` (`Proposed | Active | Retired`) is defined in [domain.md §2](domain.md#2-data-model-first-cut).
 
 ## 7. State machine
 

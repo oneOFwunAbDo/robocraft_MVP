@@ -76,7 +76,8 @@ sequenceDiagram
   alt accepted
     D->>LK: join room
     W->>LK: join, speaks first ("Hi, I need your OK on …")
-    Note over W,Ap: decision captured by tool approvals.decide → Approval state Approved/Rejected
+    Note over W,Ap: approvals.decide: "no" → Rejected. "yes" on T2/T3 → Confirming
+    D->>Ap: on-screen Confirm behind device unlock → Approved
   else timeout 30s / declined
     R->>Ap: CallMissed → escalation ladder continues (push + chat message)
   end
@@ -106,7 +107,8 @@ sequenceDiagram
   Po-->>A: ASK (limit $300)
   A->>Ap: create Approval, Task → WaitingApproval
   Ap->>N: escalate (push → ring)
-  N-->>Ap: decision Approved (by voice)
+  N-->>Ap: "yes" by voice → Confirming
+  N-->>Ap: confirmed on call screen (device unlock) → Approved
   Ap->>Au: ApprovalGranted event (outbox)
   Au->>A: resume Task
   A->>A: run tool → audit → notify "Order placed"

@@ -93,7 +93,7 @@ flowchart TB
 | Monorepo | Turborepo | 2.11 | task graph and caching |
 | Language | TypeScript | 7.0 (fallback: last 6.x) | Confirm on day 1 that NestJS decorators and Prisma 8 compile under the TS 7 native compiler. Fall back if not. |
 | Backend | NestJS | 12.6 | ESM-only, Standard Schema validation, Vitest default, native observability |
-| ORM | Prisma | **8.0.0-rc.35** ⚠️ | Still a release candidate. Stable is 7.10.1. Prisma is kept inside `core/persistence` so the version can change without touching the domain (see ADR-0004). |
+| ORM | Prisma | **8.0.0-rc.35** ⚠️ | Still a release candidate. Stable is 7.10.1. Only the `infrastructure/` repositories inside each `core` module touch Prisma, so the version can change without touching the domain (see ADR-0004). |
 | Database | PostgreSQL + pgvector | 18 | PG 19 shipped 2026-11-19. Move to it after 19.1 and once Prisma and hosting confirm support. |
 | Jobs | pg-boss | 12.39 | Queues live in Postgres, so there's no Redis to run |
 | Validation / contracts | Zod | 4.6 | Standard Schema, shared by every app |

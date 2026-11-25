@@ -12,6 +12,7 @@ Each record is short: context, decision, consequences. A record is never edited 
 | 0006 | Postgres-only infrastructure (pg-boss, outbox, pgvector) | Accepted |
 | 0007 | APK distribution with flag-gated self-updates | Accepted |
 | 0008 | Game-style onboarding interview; it proposes policy, never activates it | Proposed |
+| 0009 | Voice can reject, but T2/T3 approvals need on-screen confirmation | Proposed |
 
 ---
 
@@ -122,3 +123,20 @@ Each record is short: context, decision, consequences. A record is never edited 
 - `POLICY_RULE` gains a `state` column, and there's one more module (`onboarding`) in `core`.
 
 See [architecture/onboarding.md](../architecture/onboarding.md).
+
+## 0009 — Voice approvals need on-screen confirmation for money and legal actions
+
+**Context.**
+- "Friday calls me" lets the owner decide by voice, which is the core of the product.
+- A voice on a call doesn't prove who is speaking. Anyone holding an unlocked, or ringing, phone can say "yes".
+- `T2_FINANCIAL` and `T3_LEGAL_IRREVERSIBLE` actions cost money or can't be undone.
+
+**Decision.**
+- A spoken "no" always rejects. A spoken "yes" approves `T0`/`T1` actions directly.
+- For `T2`/`T3`, a spoken "yes" moves the approval to `Confirming`. The call screen then shows the action with a Confirm button protected by the device's own unlock (`BiometricPrompt` with device-credential fallback). Friday stays on the call while the owner taps it.
+- The same rule covers policy answers given during onboarding (ADR-0008).
+
+**Consequences.**
+- The demo still works end to end on one call: say yes, tap, done.
+- One more approval state (`Confirming`) and one more call-screen component.
+- A tenant can't turn this off for now. Revisit if voice biometrics become reliable.

@@ -30,6 +30,17 @@ Without `ANTHROPIC_API_KEY`, Friday uses an offline demo model. It understands o
 4. Answer and say (or type) "yes". For money, a spoken yes is not enough: confirm on screen (ADR-0009).
 5. The order is placed, and Friday reports it in Chat.
 
+### The Android app
+
+`apps/mobile` is an Expo app (Android only, ADR-0003). It needs a development build, since it uses native modules: notifications, keystore, biometrics and LiveKit.
+
+```sh
+cd apps/mobile
+FRIDAY_API_URL=http://<your-computer-ip>:3000 pnpm android   # needs the Android SDK and a device or emulator
+```
+
+To have Friday ring the phone while the app is closed, create a Firebase project and set `GOOGLE_SERVICES_JSON=./google-services.json` when building. On the core, set `FRIDAY__PUSH__*` (see `.env.example`). Without Firebase, the app still rings while it is open.
+
 ## Develop
 
 ```sh

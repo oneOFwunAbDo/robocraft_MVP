@@ -68,7 +68,7 @@ classDiagram
 
 | Port | Lives in | Hackathon adapter | Later / alternatives |
 |---|---|---|---|
-| `LlmPort` | core | `anthropic` (AI SDK); `demo` (offline, rule-based, for demos and browser tests, refuses production) | `openai`, `google`, `bedrock`, `openrouter`, local |
+| `LlmPort` | core | `claude-code` (the `claude -p` CLI on the machine's Claude Code login; its own tools off, Friday's tools through a text protocol, so the policy gate still sees every call); `anthropic` (AI SDK); `demo` (offline, rule-based, for demos and browser tests, refuses production) | `openai`, `google`, `bedrock`, `openrouter`, local |
 | `SttPort` | voice-worker | `deepgram` (direct or via LiveKit Inference) | `assemblyai`, `elevenlabs` |
 | `TtsPort` | voice-worker | `cartesia` or `inworld` | `elevenlabs`, `fish-audio` |
 | `RealtimeMediaPort` | core + worker | `livekit-cloud` | `livekit-selfhost`, `pipecat` |

@@ -144,6 +144,16 @@ const t1Options = [
   opt('AUTO_NOTIFY', 'Do it, then tell me', 'اعملها وبعدين خبّرني'),
   opt('ALWAYS_ASK', 'Ask me first', 'اسألني قبل'),
 ];
+const messageOptions = [
+  opt('AUTO_NOTIFY', 'Send it, then tell me', 'ابعتها وبعدين خبّرني'),
+  opt('ALWAYS_ASK', 'Show me first', 'فرجيني قبل'),
+];
+const webmailOptions = [
+  opt('gmail', 'Gmail', 'جيميل'),
+  opt('outlook', 'Outlook (personal)', 'أوتلوك (شخصي)'),
+  opt('outlook-work', 'Outlook (work or school)', 'أوتلوك (شغل)'),
+  opt('other', 'Something else', 'إشي ثاني'),
+];
 const urgentOptions = [
   opt('ring', 'Ring me', 'رنّ عليّ'),
   opt('push', 'Send a notification', 'ابعت إشعار'),
@@ -312,6 +322,26 @@ export const QUESTIONS: readonly Question[] = [
     },
   },
 
+  {
+    id: 'tour.stock',
+    chapter: 'tour',
+    slot: 'business.stockItems',
+    format: 'open',
+    value: text(),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          "Do you keep stock that you reorder regularly? Name a few items, or skip this if you don't.",
+        fun: "Anything you keep in stock that keeps running out? Name a few and I'll keep count. No stock? Skip it.",
+      },
+      ar: {
+        plain: 'في عندك بضاعة أو مواد بتطلبها بشكل دوري؟ عدّدلي كم وحدة، أو تخطّى السؤال إذا ما في.',
+        fun: 'في أغراض عندك دايماً بتخلص؟ عدّدلي كم وحدة وأنا بعدّها. ما عندك بضاعة؟ تخطّاه.',
+      },
+    },
+  },
+
   // ── 3. Follow the money ──────────────────────────────────────────────────
   {
     id: 'money.autoSpendLimit',
@@ -453,6 +483,28 @@ export const QUESTIONS: readonly Question[] = [
     proposes: (value) => ({ riskTier: 'T1_REVERSIBLE', mode: value as PolicyMode }),
   },
 
+  {
+    id: 'rather.messages',
+    chapter: 'rather',
+    slot: 'policy.T1_MESSAGE.mode',
+    format: 'this-or-that',
+    value: z.enum(['AUTO_NOTIFY', 'ALWAYS_ASK']),
+    options: messageOptions,
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          'When I message or email someone for you (a supplier, a customer), should I send it and tell you, or show you first?',
+        fun: 'When I write to people for you, do I hit send and tell you after, or show you first so you can fix my typos?',
+      },
+      ar: {
+        plain: 'لما أبعت رسالة أو إيميل لحدا عنك (مورد، زبون)، بعتها وبخبرك، ولا بفرجيك قبل؟',
+        fun: 'لما أكتب للناس عنك، بكبس إرسال وبخبرك بعدين، ولا بفرجيك قبل عشان تصلّح أغلاطي؟',
+      },
+    },
+    proposes: (value) => ({ riskTier: 'T1_MESSAGE', mode: value as PolicyMode }),
+  },
+
   // ── 6. When can I bother you? ────────────────────────────────────────────
   {
     id: 'bother.quietHours',
@@ -483,11 +535,11 @@ export const QUESTIONS: readonly Question[] = [
     copy: {
       en: {
         plain: 'If something urgent happens at night, how should I reach you?',
-        fun: "It's 2 a.m. and the fridge broke. Ring you, text you, or let you sleep and handle it?",
+        fun: "It's 2 a.m. and something urgent comes up. Ring you, text you, or let you sleep and handle it?",
       },
       ar: {
         plain: 'إذا صار شي مستعجل بالليل، كيف أوصلك؟',
-        fun: 'الساعة ٢ الصبح والتلاجة خربت. برن عليك، بعتلك، ولا بخليك نايم وبتصرف؟',
+        fun: 'الساعة ٢ الصبح وصار شي مستعجل. برن عليك، بعتلك، ولا بخليك نايم وبتصرف؟',
       },
     },
   },
@@ -527,6 +579,25 @@ export const QUESTIONS: readonly Question[] = [
       ar: {
         plain: 'أي إيميل بتستعمل للشغل؟',
         fun: 'على أي إيميل بيبعتوا الموردين؟ بوعدك ما أقرأ النشرات الإعلانية.',
+      },
+    },
+  },
+  {
+    id: 'tools.webmail',
+    chapter: 'tools',
+    slot: 'tools.webmail',
+    format: 'choice',
+    value: choiceOf(webmailOptions),
+    options: webmailOptions,
+    importance: 'normal',
+    copy: {
+      en: {
+        plain: 'Where do you read that email?',
+        fun: 'And where do you open it: Gmail, Outlook, or something else?',
+      },
+      ar: {
+        plain: 'وين بتفتح الإيميل؟',
+        fun: 'ووين بتفتحه: جيميل، أوتلوك، ولا إشي ثاني؟',
       },
     },
   },

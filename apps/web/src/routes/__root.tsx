@@ -7,7 +7,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+      { name: 'theme-color', content: '#e9ece8', media: '(prefers-color-scheme: light)' },
+      { name: 'theme-color', content: '#0e1526', media: '(prefers-color-scheme: dark)' },
+      { name: 'color-scheme', content: 'light dark' },
       { title: 'Friday' },
       {
         name: 'description',
@@ -35,7 +38,7 @@ function Shell({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body className="min-h-dvh font-sans antialiased">
+      <body className="min-h-dvh font-sans text-[15px] antialiased">
         {children}
         <Scripts />
       </body>

@@ -1,10 +1,15 @@
 import type {
   ApprovalDto,
   CallJoinDto,
+  InventoryDto,
   MeDto,
   MessageDto,
   OnboardingProgressDto,
+  PurchaseOrderDto,
   RegisterDeviceBody,
+  StockItemDto,
+  StockItemInput,
+  StockItemPatch,
 } from '@friday/contracts';
 
 export class ApiError extends Error {
@@ -95,6 +100,16 @@ export function createApi(options: ApiOptions) {
     declineCall: (id: string) => call<void>('POST', `/calls/${id}/decline`),
     endCall: (id: string) => call<void>('POST', `/calls/${id}/end`),
     audit: () => call<AuditEntryDto[]>('GET', '/audit'),
+    inventory: () => call<InventoryDto>('GET', '/inventory'),
+    saveItems: (items: StockItemInput[]) =>
+      call<StockItemDto[]>('POST', '/inventory/items', { items }),
+    patchItem: (id: string, patch: StockItemPatch) =>
+      call<void>('PATCH', `/inventory/items/${id}`, patch),
+    removeItem: (id: string) => call<void>('DELETE', `/inventory/items/${id}`),
+    orderItem: (sku: string, qty: number) =>
+      call<PurchaseOrderDto>('POST', '/inventory/orders', { sku, qty }),
+    receiveOrder: (id: string) => call<PurchaseOrderDto>('POST', `/inventory/orders/${id}/receive`),
+    cancelOrder: (id: string) => call<void>('POST', `/inventory/orders/${id}/cancel`),
   };
 }
 export type FridayApi = ReturnType<typeof createApi>;

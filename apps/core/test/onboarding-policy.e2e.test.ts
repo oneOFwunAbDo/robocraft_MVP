@@ -2,7 +2,7 @@ import type { LlmEvent, LlmRequest } from '@friday/adapter-kit';
 import type { ApprovalDto, CallJoinDto, MeDto, OnboardingProgressDto } from '@friday/contracts';
 import { callTool, say } from '@friday/test-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Harness, startHarness } from './harness.js';
+import { type Harness, startHarness, TEST_STOCK } from './harness.js';
 
 /**
  * Onboarding answers propose policy; only a tap in the app activates it (ADR-0008).
@@ -11,7 +11,7 @@ import { type Harness, startHarness } from './harness.js';
 
 function qtyFrom(req: LlmRequest): number {
   const first = req.messages.find((m) => m.role === 'user');
-  const match = first?.role === 'user' ? /(\d+) bags/.exec(first.text) : null;
+  const match = first?.role === 'user' ? /(\d+) packs/.exec(first.text) : null;
   return Number(match?.[1] ?? 40);
 }
 
@@ -25,7 +25,7 @@ function script(req: LlmRequest): readonly LlmEvent[] {
     if (last?.role === 'user' && last.text.startsWith('[Update]')) return say('Noted.');
     return callTool(
       'supplier.placeOrder',
-      { sku: 'flour-25kg', qty: qtyFrom(req) },
+      { sku: 'shipping-boxes', qty: qtyFrom(req) },
       `order-${qtyFrom(req)}`,
     );
   }
@@ -57,10 +57,11 @@ describe('onboarding, policy and the ladder', () => {
     token = h.fakes.auth.issue({
       userId: 'u1',
       orgId: 'org-2',
-      orgName: 'Corner Bakery',
+      orgName: 'Corner Shop',
       name: 'Sami',
     });
     me = await h.http<MeDto>(token, 'GET', '/me');
+    await h.http(token, 'POST', '/inventory/items', { items: TEST_STOCK });
   });
   afterAll(async () => {
     await h?.close();
@@ -118,7 +119,7 @@ describe('onboarding, policy and the ladder', () => {
     if (!rule) return;
 
     // While it's only proposed, even a small order still asks (T2 default: always ask).
-    await h.http(token, 'POST', '/autonomy/review', { goal: 'Order 5 bags of flour.' });
+    await h.http(token, 'POST', '/autonomy/review', { goal: 'Order 5 packs of boxes.' });
     await h.settle();
     expect(await h.http<ApprovalDto[]>(token, 'GET', '/approvals')).toHaveLength(1);
 
@@ -128,7 +129,7 @@ describe('onboarding, policy and the ladder', () => {
   });
 
   it('runs orders under the active limit without asking', async () => {
-    await h.http(token, 'POST', '/autonomy/review', { goal: 'Order 10 bags of flour.' });
+    await h.http(token, 'POST', '/autonomy/review', { goal: 'Order 10 packs of boxes.' });
     await h.settle();
     const done = await h.prisma.client.toolCall.findFirst({ where: { callId: 'order-10' } });
     expect(done?.state).toBe('Succeeded');
@@ -140,7 +141,7 @@ describe('onboarding, policy and the ladder', () => {
     const [old] = await h.http<ApprovalDto[]>(token, 'GET', '/approvals');
     await h.http(token, 'POST', `/approvals/${old?.id}/decision`, { decision: 'reject' });
 
-    await h.http(token, 'POST', '/autonomy/review', { goal: 'Order 40 bags of flour.' });
+    await h.http(token, 'POST', '/autonomy/review', { goal: 'Order 40 packs of boxes.' });
     await h.settle();
     const [approval] = await h.http<ApprovalDto[]>(token, 'GET', '/approvals');
     expect(approval?.amount).toBe(640);

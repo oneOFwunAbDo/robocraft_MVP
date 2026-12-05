@@ -66,7 +66,7 @@ describe('AnthropicLlm', () => {
         type: 'tool-call',
         toolCallId: 'c1',
         toolName: 'supplier__placeOrder',
-        input: '{"sku":"flour","qty":40}',
+        input: '{"sku":"boxes","qty":40}',
       },
       { type: 'finish', usage, finishReason: { unified: 'tool-calls', raw: 'tool_use' } },
     ]);
@@ -74,7 +74,7 @@ describe('AnthropicLlm', () => {
       llm.stream({
         profile: 'background',
         system: 'sys',
-        messages: [{ role: 'user', text: 'order flour' }],
+        messages: [{ role: 'user', text: 'order boxes' }],
         tools: [
           {
             id: 'supplier.placeOrder',
@@ -91,7 +91,7 @@ describe('AnthropicLlm', () => {
       type: 'tool-call',
       callId: 'c1',
       toolId: 'supplier.placeOrder',
-      input: { sku: 'flour', qty: 40 },
+      input: { sku: 'boxes', qty: 40 },
     });
     expect(events.at(-1)).toMatchObject({ type: 'finish', reason: 'tool-calls' });
     const call = model.doStreamCalls[0];
@@ -110,10 +110,10 @@ describe('AnthropicLlm', () => {
         text: '',
         toolCalls: [
           { callId: 'a', toolId: 'inventory.check', input: {} },
-          { callId: 'b', toolId: 'supplier.quote', input: { sku: 'flour' } },
+          { callId: 'b', toolId: 'supplier.quote', input: { sku: 'boxes' } },
         ],
       },
-      { role: 'tool', callId: 'a', toolId: 'inventory.check', output: { flour: 4 } },
+      { role: 'tool', callId: 'a', toolId: 'inventory.check', output: { boxes: 4 } },
       { role: 'tool', callId: 'b', toolId: 'supplier.quote', output: { total: 640 } },
     ]);
     expect(msgs).toHaveLength(3);

@@ -13,7 +13,7 @@ const shot = async (page: Page, name: string) => {
 test('demo story', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Your name').fill('Sami');
-  await page.getByLabel('Business name').fill('E2E Bakery');
+  await page.getByLabel('Business name').fill('E2E Trading');
   await page.getByRole('button', { name: "Start Friday's first day" }).click();
 
   // Chapter 1 as cards.
@@ -28,13 +28,13 @@ test('demo story', async ({ page }) => {
     '0',
   );
 
-  // The daily check finds flour low and asks before spending.
+  // The daily check finds an item low and asks before spending.
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Run it now' }).click();
   await page.getByRole('link', { name: /Approvals/ }).click();
   const approval = page.getByTestId('approval').first();
   await expect(approval).toContainText('640');
-  await expect(approval).toContainText('Flour');
+  await expect(approval).toContainText('Shipping boxes');
   await shot(page, '2-approvals');
 
   // Nobody answered in the app, so Friday rings.
@@ -72,5 +72,5 @@ test('chat streams replies', async ({ page }) => {
   await page.getByRole('link', { name: 'Chat' }).click();
   await page.getByLabel('Message Friday').fill('How is stock looking?');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByTestId('messages')).toContainText('Running low on: Flour');
+  await expect(page.getByTestId('messages')).toContainText('Running low on: Shipping boxes');
 });

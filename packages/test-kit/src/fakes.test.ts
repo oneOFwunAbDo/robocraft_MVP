@@ -24,7 +24,7 @@ describeRingContract('fake', () => {
 describe('createFakes', () => {
   it('plugs into the real resolver, and plays back scripted steps', async () => {
     const fakes = createFakes({
-      llmScript: [callTool('supplier.placeOrder', { sku: 'flour', qty: 20 }), say('Done.')],
+      llmScript: [callTool('supplier.placeOrder', { sku: 'boxes', qty: 20 }), say('Done.')],
     });
     const resolver = new AdapterResolver({
       registry: new AdapterRegistry().use(fakes.plugin),
@@ -36,7 +36,7 @@ describe('createFakes', () => {
     const step1 = [];
     for await (const e of llm.stream({
       ...base,
-      messages: [{ role: 'user', text: 'Order flour' }],
+      messages: [{ role: 'user', text: 'Order boxes' }],
     }))
       step1.push(e);
     expect(step1.map((e) => e.type)).toEqual(['tool-call', 'finish']);

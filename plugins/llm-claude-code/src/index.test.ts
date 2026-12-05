@@ -124,7 +124,7 @@ describe('ClaudeCodeLlm', () => {
 describe('protocol helpers', () => {
   it('renders history with earlier tool calls and results', () => {
     const prompt = toPrompt([
-      { role: 'user', text: 'Order flour' },
+      { role: 'user', text: 'Order boxes' },
       {
         role: 'assistant',
         text: 'On it.',

@@ -1,0 +1,75 @@
+import { Fragment, type ReactNode } from 'react';
+
+/**
+ * The little markdown Friday writes (bold, italics, code, lists, paragraphs), rendered as React
+ * elements. No HTML is ever injected.
+ */
+export function Markdown({ text }: { text: string }) {
+  const blocks = text.trim().split(/\n{2,}/);
+  return (
+    <>
+      {blocks.map((block, i) => {
+        const lines = block.split('\n');
+        const bullet = lines.every((l) => /^\s*[-*•]\s+/.test(l));
+        const numbered = lines.every((l) => /^\s*\d+[.)]\s+/.test(l));
+        const key = `${i}-${block.length}`;
+        if (bullet || numbered) {
+          const Tag = numbered ? 'ol' : 'ul';
+          return (
+            <Tag
+              key={key}
+              className={`my-2 space-y-1 ps-5 ${numbered ? 'list-decimal' : 'list-disc'}`}
+            >
+              {lines.map((l, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: lines of a finished message never reorder
+                <li key={`${j}-${l.length}`}>
+                  {inline(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))}
+                </li>
+              ))}
+            </Tag>
+          );
+        }
+        return (
+          <p key={key} className="my-2 first:mt-0 last:mb-0">
+            {lines.map((l, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines of a finished message never reorder
+              <Fragment key={`${j}-${l.length}`}>
+                {j > 0 && <br />}
+                {inline(l)}
+              </Fragment>
+            ))}
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
+function inline(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+  let last = 0;
+  let n = 0;
+  for (const m of text.matchAll(re)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(text.slice(last, at));
+    const t = m[0];
+    const k = `${n++}`;
+    if (t.startsWith('**'))
+      out.push(
+        <strong key={k} className="font-semibold">
+          {t.slice(2, -2)}
+        </strong>,
+      );
+    else if (t.startsWith('`'))
+      out.push(
+        <code key={k} className="rounded bg-sunk px-1 py-0.5 text-[0.9em]">
+          {t.slice(1, -1)}
+        </code>,
+      );
+    else out.push(<em key={k}>{t.slice(1, -1)}</em>);
+    last = at + t.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}

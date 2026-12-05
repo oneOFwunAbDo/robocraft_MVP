@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 /**
  * Sign-in for local development and demos without an identity provider.
- * A token is "dev:<org>:<user>[:<name>[:<business name>]]", e.g. "dev:bakery:ahmad:Ahmad". Anyone can mint one,
+ * A token is "dev:<org>:<user>[:<name>[:<business name>]]", e.g. "dev:acme:ahmad:Ahmad:Acme Trading". Anyone can mint one,
  * so the adapter refuses to start in production.
  */
 export function parseDevToken(token: string): AuthIdentity | null {
@@ -14,7 +14,7 @@ export function parseDevToken(token: string): AuthIdentity | null {
   const [, org, user, name, orgName] = m;
   return {
     orgId: `dev-${org}`,
-    orgName: orgName ?? (org === 'bakery' ? 'Al-Nour Bakery' : `${org} (dev)`),
+    orgName: orgName ?? `${org} (dev)`,
     userId: `dev-${org}-${user}`,
     ...(name ? { name } : {}),
   };

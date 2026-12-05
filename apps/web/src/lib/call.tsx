@@ -32,6 +32,10 @@ export interface CallState {
   /** A spoken "yes" waiting for the on-screen confirm (ADR-0009). */
   readonly confirm: ApprovalDto | null;
   readonly listening: boolean;
+  /** Friday is talking right now (the microphone is paused meanwhile). */
+  readonly speaking: boolean;
+  /** What the person is saying, before it's final. */
+  readonly interim: string;
   readonly note: string | null;
 }
 
@@ -43,6 +47,8 @@ interface CallApi extends CallState {
   say(text: string): void;
   confirmApproval(decision: 'approve' | 'reject'): Promise<void>;
   dismiss(): void;
+  /** Stops Friday mid-sentence so the person can talk. */
+  interrupt(): void;
 }
 
 let lineSeq = 0;
@@ -55,6 +61,8 @@ const idle: CallState = {
   lines: [],
   confirm: null,
   listening: false,
+  speaking: false,
+  interim: '',
   note: null,
 };
 
@@ -67,6 +75,15 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
   const listener = useRef<Listener | null>(null);
   const speaker = useRef(new Speaker(lang));
   const patch = useCallback((p: Partial<CallState>) => setState((s) => ({ ...s, ...p })), []);
+
+  // Half duplex: the microphone pauses while Friday talks, and resumes when it stops.
+  useEffect(() => {
+    speaker.current.onSpeaking = (speaking) => {
+      if (speaking) listener.current?.pause();
+      else listener.current?.resume();
+      patch({ speaking, ...(speaking ? { interim: '' } : {}) });
+    };
+  }, [patch]);
 
   const teardown = useCallback(() => {
     listener.current?.stop();
@@ -122,12 +139,11 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
       void b.ready.then(() => {
         patch({ phase: 'live' });
         listener.current = listen(lang, {
-          onFinal: (text) => sendTurn(text),
-          onSpeechStart: () => {
-            // Barge-in: stop Friday mid-sentence when the person starts talking.
-            speaker.current.stop();
-            b.cancel();
+          onFinal: (text) => {
+            patch({ interim: '' });
+            sendTurn(text);
           },
+          onInterim: (interim) => patch({ interim }),
         });
         patch({ listening: listener.current !== null });
       });
@@ -207,6 +223,10 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
       );
     },
     dismiss: () => setState(idle),
+    interrupt: () => {
+      speaker.current.stop();
+      brain.current?.cancel();
+    },
   };
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
 }

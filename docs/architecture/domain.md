@@ -237,7 +237,7 @@ stateDiagram-v2
   }
 ```
 
-**Voice can't approve money on its own.** Anyone holding the phone can say "yes". For `T2_FINANCIAL` and `T3_LEGAL_IRREVERSIBLE`, a spoken "yes" moves the approval to `Confirming`: the call screen shows the action ("Pay 640 JOD to Al-Nour Flour?") with a Confirm button behind the device's own unlock (Android `BiometricPrompt` with device-credential fallback). Friday says "Tap confirm on your screen" and stays on the line. A spoken "no" is always enough, because rejecting is the safe default. See ADR-0009.
+**Voice can't approve money on its own.** Anyone holding the phone can say "yes". For `T2_FINANCIAL` and `T3_LEGAL_IRREVERSIBLE`, a spoken "yes" moves the approval to `Confirming`: the call screen shows the action ("Pay 640 JOD to Acme Supplies?") with a Confirm button behind the device's own unlock (Android `BiometricPrompt` with device-credential fallback). Friday says "Tap confirm on your screen" and stays on the line. A spoken "no" is always enough, because rejecting is the safe default. See ADR-0009.
 
 A tap on Approve in the app or web is already a deliberate on-screen act, so it goes straight to `Approved`; the mobile app still asks for device unlock first when money is involved.
 

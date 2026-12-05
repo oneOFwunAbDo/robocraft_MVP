@@ -27,7 +27,7 @@ With neither, Friday uses an offline demo model. It understands only a few thing
 ### The demo
 
 1. **First Day**: answer a few cards. Set a spend limit; it stays _Proposed_ until you confirm it.
-2. **Settings → Run it now**: Friday checks stock, finds flour low, and wants to order 40 bags for 640 JOD. Money needs your OK, so it asks.
+2. **Settings → Run it now**: Friday checks your stock list, finds an item below its reorder point, and wants to reorder it from its supplier. Money needs your OK, so it asks.
 3. Don't answer. It shows in the app, then pushes, then **Friday calls you** (after `ESCALATION_RING_AFTER_S`).
 4. Answer and say (or type) "yes". For money, a spoken yes is not enough: confirm on screen (ADR-0009).
 5. The order is placed, and Friday reports it in Chat.

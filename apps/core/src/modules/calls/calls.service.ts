@@ -28,6 +28,7 @@ import { OPEN } from '../approvals/approval.domain.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ConversationRepository } from '../conversation/conversation.repository.js';
+import { MemberNotifier } from '../notifications/member-notifier.js';
 import { OnboardingService } from '../onboarding/onboarding.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { type CallRecord, CallsRepository } from './calls.repository.js';
@@ -54,11 +55,13 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
     private readonly tenant: TenantContext,
     private readonly tools: ToolCatalog,
     private readonly contributors: ContextContributors,
+    private readonly notifier: MemberNotifier,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   onModuleInit(): void {
     this.#registerDecisionTool();
+    this.#registerCallOwnerTool();
     this.contributors.register(60, (task) => this.#callContext(task));
   }
 
@@ -274,6 +277,51 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
         },
       }),
       (task) => task.profile === 'voice' && task.callSessionId !== null,
+    );
+  }
+
+  /**
+   * Friday decides when something is worth a call (not only approvals). It respects the
+   * person's quiet hours and what they said to do about urgent things at night.
+   */
+  #registerCallOwnerTool(): void {
+    this.tools.register(
+      defineTool({
+        id: 'owner.call',
+        description:
+          'Call the owner on their phone and talk it through, when something needs them soon: a decision that cannot wait, a problem, a time-sensitive opportunity. Not for routine updates (chat is enough for those). Set urgent only when waiting until morning would cost the business.',
+        risk: 'T0_READ',
+        latency: 'fast',
+        input: z.object({
+          reason: z.string().min(3).max(300).describe('What the call is about, in one sentence'),
+          urgent: z.boolean().default(false),
+        }),
+        output: z.object({ outcome: z.enum(['ringing', 'pushed', 'not-now']), note: z.string() }),
+        run: async ({ reason, urgent }, ctx) => {
+          const member = ctx.memberId ?? (await this.tenancy.owner(ctx.tenantId))?.id;
+          if (!member) throw new Error('No one to call');
+          const reach = await this.onboarding.reachability(member);
+          if (reach.quiet && (!urgent || reach.urgent === 'wait')) {
+            return {
+              outcome: 'not-now',
+              note: `It is their quiet time (${reach.quietHours ?? 'night'}), so no call. Put it in your report; they will see it when they are back.`,
+            };
+          }
+          if (reach.quiet && reach.urgent === 'push') {
+            await this.notifier.push(member, { title: 'Friday', body: reason });
+            return {
+              outcome: 'pushed',
+              note: 'They prefer a notification at night, so one was sent.',
+            };
+          }
+          await this.ring(member, reason, null);
+          return {
+            outcome: 'ringing',
+            note: 'Their phone is ringing. If they answer, you continue on the call.',
+          };
+        },
+      }),
+      (task) => task.profile !== 'voice',
     );
   }
 

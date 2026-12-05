@@ -48,7 +48,7 @@ function SignIn() {
             className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 outline-none focus:border-brand"
             value={business}
             onChange={(e) => setBusiness(e.target.value)}
-            placeholder="Sami's Bakery"
+            placeholder="Your business name"
             autoComplete="organization"
           />
         </label>

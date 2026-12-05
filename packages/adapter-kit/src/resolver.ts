@@ -148,9 +148,9 @@ export class AdapterResolver {
       members.push({ adapterId: binding.adapterId, factory, raw });
     }
 
-    const decorated = members.map(({ adapterId, raw }) => ({
+    const decorated = members.map(({ adapterId, factory, raw }) => ({
       adapterId,
-      instance: this.#decorators.reduce(
+      instance: (factory.decorate === false ? [] : this.#decorators).reduce(
         (inst, decorate) => decorate(inst, { port: port.id, adapterId, tenantId: scope.tenantId }),
         raw,
       ),

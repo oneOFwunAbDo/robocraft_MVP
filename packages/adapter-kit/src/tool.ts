@@ -31,6 +31,11 @@ export interface ToolDefinition<I = unknown, O = unknown> {
    * and Friday calls back with the result (domain.md §3, voice rule).
    */
   readonly latency: 'fast' | 'slow';
+  /**
+   * Ports the tool needs. The agent only offers the tool when all of them are bound for the
+   * tenant, so a business without a browser or WhatsApp set up never sees those tools.
+   */
+  readonly requires?: readonly PortToken<object>[];
   readonly input: z.ZodType<I>;
   readonly output: z.ZodType<O>;
   run(input: I, ctx: ToolContext): Promise<O>;
@@ -39,7 +44,7 @@ export interface ToolDefinition<I = unknown, O = unknown> {
    * A financial tool without it is always asked about, since the amount is unknown.
    */
   spend?(input: I, ctx: ToolContext): Promise<Money | null>;
-  /** One plain sentence for approval screens and calls: "Order 20 bags of flour from Al-Nour for 640 JOD". */
+  /** One plain sentence for approval screens and calls: "Order 20 boxes from Acme Supplies for 640 JOD". */
   describe?(input: I, ctx: ToolContext): Promise<string>;
 }
 

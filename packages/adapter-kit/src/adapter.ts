@@ -21,6 +21,12 @@ export interface AdapterFactory<T extends object, C = unknown> {
   readonly configSchema: StandardSchemaV1<unknown, C>;
   create(config: C, ctx: AdapterContext): T | Promise<T>;
   healthCheck?(instance: T): Promise<Health>;
+  /**
+   * false skips the standard decorators (timeout, retry, circuit breaker). For local, interactive
+   * adapters such as a browser or the desktop: their calls are long, and a failure is about a
+   * page or a window, not an outage of the adapter.
+   */
+  readonly decorate?: false;
   dispose?(instance: T): void | Promise<void>;
 }
 

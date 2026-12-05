@@ -1,7 +1,9 @@
-import { accessSync, constants } from 'node:fs';
+import { accessSync, constants, accessSync as exists } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { type BindingInput } from '@friday/adapter-kit';
 import authDev from '@friday/plugin-auth-dev';
+import browser from '@friday/plugin-browser';
+import desktopWindows from '@friday/plugin-desktop-windows';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
 import llmClaudeCode from '@friday/plugin-llm-claude-code';
 import llmDemo from '@friday/plugin-llm-demo';
@@ -36,12 +38,26 @@ export function buildComposition(
     // No key: the offline demo model, so the app still works end to end.
     defaults.llm = [{ adapterId: 'demo' }];
   }
+  // Computer use: on Windows (or WSL), Friday drives Edge and the desktop by default.
+  // FRIDAY_COMPUTER_USE=off turns it off; FRIDAY__BROWSER__* and FRIDAY__DESKTOP__* override it.
+  if (env.FRIDAY_COMPUTER_USE !== 'off' && config.NODE_ENV !== 'test') {
+    const powershell = env.FRIDAY_POWERSHELL ?? 'powershell.exe';
+    if (onPath(powershell, env)) {
+      defaults.desktop = [{ adapterId: 'windows', config: { powershell } }];
+      if (onPath('ffmpeg', env))
+        defaults.speech = [{ adapterId: 'windows', config: { powershell } }];
+      if (canRead(EDGE_WSL))
+        defaults.browser = [{ adapterId: 'playwright', config: { mode: 'windows' } }];
+    }
+  }
   // Phones ring through push, so ringing is on whenever push is configured (FRIDAY__PUSH__*).
   if (env.FRIDAY__PUSH__ADAPTER) defaults.ring = [{ adapterId: 'push' }];
 
   return {
     plugins: [
       authDev,
+      browser,
+      desktopWindows,
       llmAnthropic,
       llmClaudeCode,
       llmDemo,
@@ -53,6 +69,17 @@ export function buildComposition(
     defaults,
     env,
   };
+}
+
+const EDGE_WSL = '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+
+function canRead(file: string): boolean {
+  try {
+    exists(file);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** True when `command` is an executable path, or found on PATH. */

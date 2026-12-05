@@ -304,3 +304,50 @@ model QuestionLog {
   @@index([memberId, questionId])
   @@map("question_log")
 }
+
+// ── Inventory: the business's own stock list and purchase orders ──────────
+
+model StockItem {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  sku          String   // short stable code, unique per business ("red-roses")
+  name         String
+  unit         String   // bag | kg | bunch | box | piece …
+  onHand       Decimal  @default(0) @map("on_hand") @db.Decimal(14, 3)
+  reorderPoint Decimal  @default(0) @map("reorder_point") @db.Decimal(14, 3)
+  targetLevel  Decimal  @default(0) @map("target_level") @db.Decimal(14, 3)
+  supplier     String?
+  unitCost     Decimal? @map("unit_cost") @db.Decimal(14, 3)
+  deliveryDays Int?     @map("delivery_days")
+  notes        String?
+  archived     Boolean  @default(false)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  orders       PurchaseOrder[]
+
+  @@unique([tenantId, sku])
+  @@map("stock_item")
+}
+
+model PurchaseOrder {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  itemId     String    @map("item_id") @db.Uuid
+  qty        Decimal   @db.Decimal(14, 3)
+  unitCost   Decimal?  @map("unit_cost") @db.Decimal(14, 3)
+  total      Decimal?  @db.Decimal(14, 3)
+  currency   String
+  supplier   String
+  reference  String?
+  eta        String?   // YYYY-MM-DD
+  state      String    // Placed | Received | Cancelled
+  placedBy   String    @map("placed_by") // friday | member:<id>
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  receivedAt DateTime? @map("received_at") @db.Timestamptz
+
+  item       StockItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, state])
+  @@map("purchase_order")
+}

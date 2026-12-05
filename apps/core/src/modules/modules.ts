@@ -20,6 +20,9 @@ import { ConversationController } from './conversation/conversation.controller.j
 import { ConversationRepository } from './conversation/conversation.repository.js';
 import { ConversationService } from './conversation/conversation.service.js';
 import { EscalationService } from './escalation/escalation.service.js';
+import { InventoryController } from './inventory/inventory.controller.js';
+import { InventoryRepository } from './inventory/inventory.repository.js';
+import { InventoryService } from './inventory/inventory.service.js';
 import { MemberNotifier } from './notifications/member-notifier.js';
 import { OnboardingController } from './onboarding/onboarding.controller.js';
 import { OnboardingRepository } from './onboarding/onboarding.repository.js';
@@ -77,7 +80,30 @@ export class NotificationsModule {}
 export class ApprovalsModule {}
 
 @Module({
-  imports: [TenancyModule, AuditModule, PolicyModule, NotificationsModule],
+  imports: [TenancyModule, AuditModule],
+  controllers: [InventoryController],
+  providers: [InventoryRepository, InventoryService],
+  exports: [InventoryService],
+})
+export class InventoryModule {}
+
+@Module({
+  imports: [
+    TenancyModule,
+    AuditModule,
+    PolicyModule,
+    ApprovalsModule,
+    ConversationModule,
+    NotificationsModule,
+    InventoryModule,
+  ],
+  providers: [TaskRepository, ToolPipeline, ContextBuilder, AgentRuntime, ChatHandler],
+  exports: [AgentRuntime, TaskRepository, ChatHandler],
+})
+export class AgentModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule, PolicyModule, NotificationsModule, AgentModule],
   controllers: [OnboardingController],
   providers: [OnboardingRepository, OnboardingService],
   exports: [OnboardingService],
@@ -88,24 +114,11 @@ export class OnboardingModule {}
   imports: [
     TenancyModule,
     AuditModule,
-    PolicyModule,
-    ApprovalsModule,
-    ConversationModule,
-    NotificationsModule,
-  ],
-  providers: [TaskRepository, ToolPipeline, ContextBuilder, AgentRuntime, ChatHandler],
-  exports: [AgentRuntime, TaskRepository, ChatHandler],
-})
-export class AgentModule {}
-
-@Module({
-  imports: [
-    TenancyModule,
-    AuditModule,
     AgentModule,
     ApprovalsModule,
     OnboardingModule,
     ConversationModule,
+    NotificationsModule,
   ],
   controllers: [CallsController],
   providers: [CallsRepository, CallsService, BrainHandler],
@@ -141,6 +154,7 @@ export const FEATURE_MODULES = [
   NotificationsModule,
   ApprovalsModule,
   OnboardingModule,
+  InventoryModule,
   AgentModule,
   CallsModule,
   EscalationModule,

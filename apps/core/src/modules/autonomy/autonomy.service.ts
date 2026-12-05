@@ -8,7 +8,7 @@ import { TenancyService } from '../tenancy/tenancy.service.js';
 
 export const REVIEW_QUEUE = 'autonomy.review';
 
-export const DAILY_REVIEW_GOAL = `Daily business review. Check stock levels for anything running low. For each low item, get a quote and order what is needed to get back to a healthy level. You may place orders: the system asks the owner when an order needs approval. Finish with a short report for the owner: what you checked, what you ordered or asked approval for, and anything else they should know.`;
+export const DAILY_REVIEW_GOAL = `Daily business review. Check the stock list for anything running low. For each low item, get a quote and order what is needed to get back to its target level. You may place orders: the system asks the owner when an order needs approval. If the stock list is empty, order nothing: the business may not keep stock, so just mention once that you can track stock if they want. Finish with a short report for the owner: what you checked, what you ordered or asked approval for, and anything else they should know.`;
 
 /** Autonomy sources (domain.md §4): schedules and on-demand runs, each a background task. */
 @Injectable()

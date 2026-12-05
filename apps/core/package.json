@@ -18,6 +18,8 @@
     "@friday/adapter-kit": "workspace:*",
     "@friday/contracts": "workspace:*",
     "@friday/plugin-auth-dev": "workspace:*",
+    "@friday/plugin-browser": "workspace:*",
+    "@friday/plugin-desktop-windows": "workspace:*",
     "@friday/plugin-llm-anthropic": "workspace:*",
     "@friday/plugin-llm-claude-code": "workspace:*",
     "@friday/plugin-llm-demo": "workspace:*",

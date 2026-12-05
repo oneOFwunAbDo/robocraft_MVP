@@ -6,6 +6,15 @@ const shot = async (page: Page, name: string) => {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
 };
 
+/** Presses and holds a hold-to-sign button until it fires. */
+const hold = async (page: Page, name: RegExp) => {
+  const button = page.getByRole('button', { name });
+  await button.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(1800);
+  await page.mouse.up();
+};
+
 /**
  * The MVP demo, in a browser: sign in → First Day cards → the daily check asks to spend 640 JOD →
  * Friday rings → answer → say yes → confirm on screen → the order is placed.
@@ -28,6 +37,22 @@ test('demo story', async ({ page }) => {
     '0',
   );
 
+  // The owner enters what they stock: Friday has no built-in examples.
+  await page.getByRole('link', { name: 'Stock' }).click();
+  await page.getByRole('button', { name: 'Add item' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add item' });
+  await sheet.getByLabel('Item name').fill('Shipping boxes');
+  await sheet.getByLabel('Unit', { exact: true }).fill('pack');
+  await sheet.getByLabel('On hand').fill('4');
+  await sheet.getByLabel('Reorder when below').fill('15');
+  await sheet.getByLabel('Refill to').fill('44');
+  await sheet.getByLabel('Supplier').fill('Acme Supplies');
+  await sheet.getByLabel(/Price per unit/).fill('16');
+  await sheet.getByLabel('Delivery (days)').fill('1');
+  await sheet.getByRole('button', { name: 'Save item' }).click();
+  await expect(page.getByTestId('stock-items')).toContainText('Low');
+  await shot(page, '2-stock');
+
   // The daily check finds an item low and asks before spending.
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Run it now' }).click();
@@ -35,12 +60,12 @@ test('demo story', async ({ page }) => {
   const approval = page.getByTestId('approval').first();
   await expect(approval).toContainText('640');
   await expect(approval).toContainText('Shipping boxes');
-  await shot(page, '2-approvals');
+  await shot(page, '3-approvals');
 
   // Nobody answered in the app, so Friday rings.
   const ringing = page.getByRole('alertdialog', { name: 'Incoming call' });
   await expect(ringing).toBeVisible({ timeout: 20_000 });
-  await shot(page, '3-ringing');
+  await shot(page, '4-ringing');
   await ringing.getByRole('button', { name: 'Answer' }).click();
 
   const callDialog = page.getByRole('dialog', { name: 'Call with Friday' });
@@ -51,17 +76,17 @@ test('demo story', async ({ page }) => {
   await callDialog.getByLabel('Say something').fill('Yes, go ahead');
   await callDialog.getByRole('button', { name: 'Send' }).click();
   await expect(transcript).toContainText('tap Confirm');
-  await shot(page, '4-confirm');
-  await callDialog.getByRole('button', { name: /Confirm 640/ }).click();
+  await shot(page, '5-confirm');
+  await hold(page, /Confirm 640/);
   await callDialog.getByRole('button', { name: 'Hang up' }).click();
   await callDialog.getByRole('button', { name: 'Close' }).click();
 
   // Approved, and Friday reports the order in chat.
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('tab', { name: 'History' }).click();
   await expect(page.getByTestId('approval').first()).toContainText('Approved');
   await page.getByRole('link', { name: 'Chat' }).click();
   await expect(page.getByTestId('messages')).toContainText('is done', { timeout: 20_000 });
-  await shot(page, '5-chat');
+  await shot(page, '6-chat');
 });
 
 test('chat streams replies', async ({ page }) => {
@@ -72,5 +97,6 @@ test('chat streams replies', async ({ page }) => {
   await page.getByRole('link', { name: 'Chat' }).click();
   await page.getByLabel('Message Friday').fill('How is stock looking?');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByTestId('messages')).toContainText('Running low on: Shipping boxes');
+  // A new business has no stock list, and Friday says so instead of inventing one.
+  await expect(page.getByTestId('messages')).toContainText('stock list is empty');
 });

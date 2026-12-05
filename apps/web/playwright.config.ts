@@ -19,6 +19,7 @@ export default defineConfig({
     {
       command: 'node --enable-source-maps e2e/start-core.mjs',
       url: `${CORE}/health`,
+      timeout: 180_000,
       reuseExistingServer: false,
       env: {
         NODE_ENV: 'development',
@@ -35,6 +36,8 @@ export default defineConfig({
     {
       command: 'pnpm exec vite dev --port 4173 --strictPort',
       url: WEB,
+      // Vite's first start can be slow on a mounted Windows drive (WSL).
+      timeout: 180_000,
       reuseExistingServer: false,
       env: { VITE_API_URL: CORE },
     },

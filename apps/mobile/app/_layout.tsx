@@ -1,71 +1,70 @@
 import { registerGlobals } from '@livekit/react-native';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Redirect, Stack, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { Alert } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { IncomingCall } from '../modules/incoming-call';
 import { CallProvider } from '../src/call';
 import { ClientProvider, useClient } from '../src/client';
 import { appVersion, devicePushToken, setUpNotifications } from '../src/push';
 import { SessionProvider, useSession } from '../src/session';
-import { useTheme } from '../src/theme';
+import { theme as t, type } from '../src/theme';
 
 registerGlobals();
 void setUpNotifications();
+// The splash stays up until the saved session is read, then hands straight over to the app.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 5_000 } } }),
   );
   return (
-    <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <ClientProvider>
-          <CallProvider>
-            <Gate />
-          </CallProvider>
-        </ClientProvider>
-      </SessionProvider>
-    </QueryClientProvider>
+    <KeyboardProvider>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider>
+          <ClientProvider>
+            <CallProvider>
+              <Gate />
+            </CallProvider>
+          </ClientProvider>
+        </SessionProvider>
+      </QueryClientProvider>
+    </KeyboardProvider>
   );
 }
 
 function Gate() {
-  const t = useTheme();
   const { ready, token } = useSession();
   const segments = useSegments();
-  if (!ready)
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: t.paper,
-        }}
-      >
-        <ActivityIndicator color={t.brand} />
-      </View>
-    );
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+  if (!ready) return null;
   const onSignIn = segments[0] === 'sign-in';
   return (
     <>
-      <StatusBar style="auto" />
+      <StatusBar style="light" />
       {!token && !onSignIn && <Redirect href="/sign-in" />}
       {token && <RegisterDevice />}
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: t.card },
+          headerStyle: { backgroundColor: t.paper },
           headerTintColor: t.ink,
+          headerTitleStyle: { ...type.headline, color: t.ink },
+          headerShadowVisible: false,
           contentStyle: { backgroundColor: t.paper },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="sign-in" options={{ title: 'Friday', headerShown: false }} />
+        <Stack.Screen name="sign-in" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="first-day" options={{ title: 'Teach Friday' }} />
         <Stack.Screen
           name="call"
-          options={{ presentation: 'fullScreenModal', headerShown: false }}
+          options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}
         />
       </Stack>
     </>

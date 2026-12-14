@@ -1,85 +1,155 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
+import {
+  CalendarClock,
+  CircleOff,
+  GraduationCap,
+  LogOut,
+  Play,
+  ShieldCheck,
+} from 'lucide-react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { useClient } from '../../src/client';
-import { useSession } from '../../src/session';
-import { useTheme } from '../../src/theme';
-import { Button, Card, Screen } from '../../src/ui';
+import { haptic } from '../../src/haptics';
+import { appVersion } from '../../src/push';
+import { API_URL, useSession } from '../../src/session';
+import { theme as t, type } from '../../src/theme';
+import { Row, Screen, Section } from '../../src/ui';
 
 export default function Settings() {
-  const t = useTheme();
-  const { api, connected } = useClient();
+  const { api } = useClient();
   const session = useSession();
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules });
-  const review = useMutation({ mutationFn: api.review });
-  const daily = useMutation({ mutationFn: (on: boolean) => api.dailyReview(on, 9) });
+  const onboarding = useQuery({ queryKey: ['onboarding'], queryFn: api.onboarding });
+  const review = useMutation({ mutationFn: api.review, onSuccess: () => haptic.success() });
+  const daily = useMutation({
+    mutationFn: (on: boolean) => api.dailyReview(on, 9),
+    onSuccess: () => haptic.success(),
+  });
+
+  const name = me.data?.member.displayName ?? '';
+  const learning = (onboarding.data?.next.length ?? 0) > 0;
+  const signOut = () =>
+    Alert.alert('Sign out?', 'Friday stops ringing this phone until you sign in again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out',
+        style: 'destructive',
+        onPress: () => {
+          haptic.firm();
+          void session.signOut();
+          router.replace('/sign-in');
+        },
+      },
+    ]);
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-        <Card style={{ gap: 4 }}>
-          <Text style={{ color: t.ink, fontSize: 18, fontWeight: '700' }}>
-            {me.data?.tenant.name ?? '…'}
-          </Text>
-          <Text style={{ color: t.muted }}>
-            {me.data?.member.displayName} · {me.data?.member.role} ·{' '}
-            {connected ? 'online' : 'reconnecting'}
-          </Text>
-          <Text style={{ color: t.muted, fontSize: 12 }}>{session.apiUrl}</Text>
-        </Card>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 28, paddingBottom: 48 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 4 }}>
+          <View
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 28,
+              backgroundColor: t.brandSoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={[type.title, { color: t.brand }]}>{initials(name)}</Text>
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[type.title, { color: t.ink }]} numberOfLines={1}>
+              {name || ' '}
+            </Text>
+            <Text style={[type.callout, { color: t.muted }]} numberOfLines={1}>
+              {me.data ? `${me.data.tenant.name} · ${me.data.member.role}` : ' '}
+            </Text>
+          </View>
+        </View>
 
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: t.ink, fontWeight: '700', fontSize: 16 }}>Daily check</Text>
-          <Text style={{ color: t.muted }}>
-            Friday checks stock, orders what it may, and asks you about the rest.
-          </Text>
-          <Button
-            title={review.isSuccess ? 'Queued ✓' : 'Run it now'}
+        {learning && (
+          <Section footer="A few questions so Friday knows how your business works and what it may do alone.">
+            <Row
+              icon={GraduationCap}
+              title="Teach Friday about your business"
+              value={`${onboarding.data?.trustPercent ?? 0}%`}
+              onPress={() => router.push('/first-day')}
+            />
+          </Section>
+        )}
+
+        <Section
+          title="Daily check"
+          footer="Friday looks over the business, does what it may do alone, and asks about the rest."
+        >
+          <Row
+            icon={Play}
+            title="Run it now"
+            value={review.isSuccess ? 'Started' : undefined}
             busy={review.isPending}
+            chevron={false}
             onPress={() => review.mutate()}
           />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button
-              title="Every day at 9"
-              kind="secondary"
-              busy={daily.isPending}
-              onPress={() => daily.mutate(true)}
-              style={{ flex: 1 }}
-            />
-            <Button
-              title="Off"
-              kind="secondary"
-              disabled={daily.isPending}
-              onPress={() => daily.mutate(false)}
-            />
-          </View>
-        </Card>
+          <Row
+            icon={CalendarClock}
+            title="Every day at 9:00"
+            value={daily.isSuccess && daily.variables ? 'On' : undefined}
+            busy={daily.isPending && daily.variables === true}
+            chevron={false}
+            onPress={() => daily.mutate(true)}
+          />
+          <Row
+            icon={CircleOff}
+            tint={t.muted}
+            title="Turn off"
+            value={daily.isSuccess && !daily.variables ? 'Off' : undefined}
+            busy={daily.isPending && daily.variables === false}
+            chevron={false}
+            onPress={() => daily.mutate(false)}
+          />
+        </Section>
 
-        <Card style={{ gap: 8 }}>
-          <Text style={{ color: t.ink, fontWeight: '700', fontSize: 16 }}>Rules</Text>
-          {(rules.data ?? []).length === 0 && (
-            <Text style={{ color: t.muted }}>No rules yet. Friday asks about everything.</Text>
+        <Section
+          title="What Friday may do alone"
+          footer="Rules come from what you tell Friday. To change one, just ask."
+        >
+          {(rules.data ?? []).length === 0 ? (
+            <Row title="No rules yet" subtitle="Friday asks you before anything that matters." />
+          ) : (
+            (rules.data ?? []).map((r) => (
+              <Row
+                key={r.id}
+                icon={ShieldCheck}
+                tint={r.state === 'Active' ? t.good : t.faint}
+                title={
+                  r.sentence ??
+                  `${r.riskTier}: ${r.mode}${r.spendLimit !== null ? ` up to ${r.spendLimit} ${r.currency ?? ''}` : ''}`
+                }
+                subtitle={r.state === 'Active' ? undefined : r.state}
+              />
+            ))
           )}
-          {(rules.data ?? []).map((r) => (
-            <Text key={r.id} style={{ color: r.state === 'Active' ? t.ink : t.muted }}>
-              {r.state === 'Active' ? '● ' : '○ '}
-              {r.sentence ??
-                `${r.riskTier}: ${r.mode}${r.spendLimit !== null ? ` up to ${r.spendLimit} ${r.currency ?? ''}` : ''}`}
-              {r.state !== 'Active' ? ` (${r.state})` : ''}
-            </Text>
-          ))}
-        </Card>
+        </Section>
 
-        <Button
-          title="Sign out"
-          kind="secondary"
-          onPress={() => {
-            void session.signOut();
-            router.replace('/sign-in');
-          }}
-        />
+        <Section>
+          <Row icon={LogOut} title="Sign out" destructive onPress={signOut} />
+        </Section>
+
+        <Text style={[type.caption, { color: t.faint, textAlign: 'center' }]}>
+          Friday {appVersion()} · {API_URL.replace(/^https?:\/\//, '')}
+        </Text>
       </ScrollView>
     </Screen>
   );
 }
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('') || '·';

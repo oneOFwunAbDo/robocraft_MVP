@@ -8,10 +8,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useCall } from '../../src/call';
-import { useClient } from '../../src/client';
-import { useTheme } from '../../src/theme';
-import { Button, Card, Screen } from '../../src/ui';
+import { useCall } from '../src/call';
+import { useClient } from '../src/client';
+import { useTheme } from '../src/theme';
+import { Button, Card, Screen } from '../src/ui';
 
 type Lang = 'en' | 'ar';
 

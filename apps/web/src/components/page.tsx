@@ -1,7 +1,25 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Friday's mark: a small blue square and the name. */
+/** Friday's mark: an F whose middle arm is a dot, Friday live and talking. Same as the app icon. */
+export function Mark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 1024 1024" aria-hidden className={cn('shrink-0', className)}>
+      <rect width="1024" height="1024" rx="232" className="fill-brand" />
+      <path
+        d="M629.6 352.4 L415.4 352.4 L415.4 671.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="100.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="text-brand-foreground"
+      />
+      <circle cx="587.6" cy="520.4" r="56.7" className="fill-brand-foreground" />
+    </svg>
+  );
+}
+
 export function Logo({ size = 'md', className }: { size?: 'md' | 'lg'; className?: string }) {
   return (
     <span
@@ -11,15 +29,7 @@ export function Logo({ size = 'md', className }: { size?: 'md' | 'lg'; className
         className,
       )}
     >
-      <span
-        aria-hidden
-        className={cn(
-          'inline-flex items-center justify-center rounded-md bg-brand font-bold text-brand-foreground',
-          size === 'lg' ? 'size-9 text-lg' : 'size-7 text-sm',
-        )}
-      >
-        F
-      </span>
+      <Mark className={size === 'lg' ? 'size-9' : 'size-7'} />
       Friday
     </span>
   );

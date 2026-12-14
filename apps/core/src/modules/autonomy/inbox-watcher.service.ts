@@ -24,7 +24,7 @@ export const INBOX_QUEUE = 'autonomy.inbox';
 const MEMORY = 300;
 
 export interface InboxItem {
-  readonly channel: 'WhatsApp' | 'Email';
+  readonly channel: 'WhatsApp' | 'Email' | 'Discord';
   readonly text: string;
 }
 
@@ -56,12 +56,12 @@ export function inboxGoal(items: readonly InboxItem[], rules: string | null): st
 ${list}
 </new-messages>
 The owner's rules for new messages: ${rules?.trim() || 'none given. Tell the owner about anything from customers, suppliers or staff that needs them; skip ads and newsletters; reply to no one.'}
-Open a message (whatsapp.read, email.read) only when the preview isn't enough. Follow the owner's rules; anything you send to someone else still goes through approval. Finish with a short note for the owner: who wrote, what they want, and what you did or suggest. If nothing needs the owner, say so in one line.`;
+Open a message (whatsapp.read, email.read, discord.read) only when the preview isn't enough. Follow the owner's rules; anything you send to someone else still goes through approval. Finish with a short note for the owner: who wrote, what they want, and what you did or suggest. If nothing needs the owner, say so in one line.`;
 }
 
 /**
  * The message listener (domain.md §4, autonomy sources): on the owner's schedule, Friday looks at
- * unread WhatsApp chats and emails, and starts a background task only when something is new.
+ * unread WhatsApp chats, emails and Discord mentions, and starts a background task only when something is new.
  * Checking costs no model calls; only new messages do.
  */
 @Injectable()
@@ -92,7 +92,7 @@ export class InboxWatcher implements OnModuleInit, OnApplicationBootstrap {
       return {
         title: 'Message watching',
         lines: [
-          `You check the owner's unread WhatsApp chats and emails every ${every} minutes, and get a task when something new arrives.`,
+          `You check the owner's unread WhatsApp chats, emails and Discord mentions every ${every} minutes, and get a task when something new arrives.`,
         ],
       };
     });
@@ -152,7 +152,11 @@ export class InboxWatcher implements OnModuleInit, OnApplicationBootstrap {
     const busy = await this.prisma.db.task.count({ where: { tenantId, state: 'Running' } });
     if (busy > 0) return [];
 
-    const items = [...(await this.#whatsapp()), ...(await this.#email())];
+    const items = [
+      ...(await this.#whatsapp()),
+      ...(await this.#email()),
+      ...(await this.#discord()),
+    ];
     const seen = Array.isArray(row.seen) ? (row.seen as string[]) : [];
     const result = fresh(items, seen);
     await this.prisma.db.inboxWatch.update({
@@ -180,6 +184,11 @@ export class InboxWatcher implements OnModuleInit, OnApplicationBootstrap {
       unreadOnly: true,
     });
     return (out?.chats ?? []).map((text) => ({ channel: 'WhatsApp' as const, text }));
+  }
+
+  async #discord(): Promise<InboxItem[]> {
+    const out = await this.#read<{ waiting: string[] }>('discord.inbox', { limit: 20 });
+    return (out?.waiting ?? []).map((text) => ({ channel: 'Discord' as const, text }));
   }
 
   async #email(): Promise<InboxItem[]> {
@@ -230,7 +239,7 @@ export class InboxWatcher implements OnModuleInit, OnApplicationBootstrap {
       defineTool({
         id: 'inbox.watch',
         description:
-          "Turn the message listener on or off: how often to check the owner's unread WhatsApp chats and emails for new messages (5, 15 or 60 minutes; 0 turns it off). New messages start a background task that follows the owner's rules for new messages.",
+          "Turn the message listener on or off: how often to check the owner's unread WhatsApp chats, emails and Discord mentions for new messages (5, 15 or 60 minutes; 0 turns it off). New messages start a background task that follows the owner's rules for new messages.",
         risk: 'T1_REVERSIBLE',
         latency: 'fast',
         input: z.object({ everyMinutes: z.number().int().min(0).max(1440) }),

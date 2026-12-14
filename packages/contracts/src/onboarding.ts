@@ -658,12 +658,12 @@ export const QUESTIONS: readonly Question[] = [
     importance: 'normal',
     copy: {
       en: {
-        plain: 'How often should I check your WhatsApp and email for new messages?',
-        fun: 'Want me to keep an eye on your WhatsApp and email? How often should I peek?',
+        plain: 'How often should I check your WhatsApp, email and Discord for new messages?',
+        fun: 'Want me to keep an eye on your WhatsApp, email and Discord? How often should I peek?',
       },
       ar: {
-        plain: 'كل قديش أشيك على الواتساب والإيميل إذا في رسائل جديدة؟',
-        fun: 'بدك أضل عيني على الواتساب والإيميل؟ كل قديش أطل؟',
+        plain: 'كل قديش أشيك على الواتساب والإيميل والديسكورد إذا في رسائل جديدة؟',
+        fun: 'بدك أضل عيني على الواتساب والإيميل والديسكورد؟ كل قديش أطل؟',
       },
     },
   },

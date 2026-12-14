@@ -53,7 +53,7 @@ function Settings() {
       queryClient.setQueryData(['inbox-watch'], r);
       toast.success(
         r.everyMinutes
-          ? `Friday checks your WhatsApp and email every ${r.everyMinutes} minutes.`
+          ? `Friday checks your messages every ${r.everyMinutes} minutes.`
           : 'Friday stopped watching your messages.',
       );
     },
@@ -116,7 +116,7 @@ function Settings() {
 
       <Panel
         title="New messages"
-        description="Friday checks your WhatsApp and Gmail for unread messages and handles them the way you told it in setup."
+        description="Friday checks WhatsApp and Gmail for unread messages, and Discord for mentions, then handles them the way you told it in setup."
       >
         <div className="flex flex-wrap items-center gap-2">
           <Select

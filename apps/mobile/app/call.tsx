@@ -1,16 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Phone, PhoneOff, Send } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { money } from '../src/approval-card';
 import { useCall } from '../src/call';
-import { useTheme } from '../src/theme';
-import { Button, Card } from '../src/ui';
+import { haptic } from '../src/haptics';
+import { radius, theme as t, type } from '../src/theme';
+import { Button, Card, IconButton, Mark, Press } from '../src/ui';
 
 export default function CallScreen() {
-  const t = useTheme();
   const call = useCall();
-  const [text, setText] = useState('');
-  const list = useRef<FlatList>(null);
+  const insets = useSafeAreaInsets();
 
   // Opened from the ringing notification: friday://call?id=…&action=answer|decline.
   const link = useLocalSearchParams<{ id?: string; action?: string }>();
@@ -23,87 +26,118 @@ export default function CallScreen() {
     if (call.phase === 'idle' && router.canGoBack()) router.back();
   }, [call.phase]);
 
+  if (call.phase === 'ringing')
+    return (
+      <View
+        style={[styles.full, { paddingTop: insets.top + 72, paddingBottom: insets.bottom + 48 }]}
+      >
+        <View style={{ alignItems: 'center', gap: 10 }}>
+          <Pulse />
+          <Text style={[type.largeTitle, { color: t.ink, fontSize: 34, marginTop: 28 }]}>
+            Friday
+          </Text>
+          <Text style={[type.callout, { color: t.muted }]}>is calling you</Text>
+          {!!call.reason && (
+            <Text style={[type.callout, styles.reason]} numberOfLines={4}>
+              {call.reason}
+            </Text>
+          )}
+        </View>
+        <View style={styles.ringButtons}>
+          <RoundAction
+            label="Decline"
+            icon={PhoneOff}
+            color={t.bad}
+            onPress={() => {
+              haptic.firm();
+              void call.decline();
+            }}
+          />
+          <RoundAction
+            label="Answer"
+            icon={Phone}
+            color={t.good}
+            testID="answer"
+            onPress={() => {
+              haptic.success();
+              void call.answer();
+            }}
+          />
+        </View>
+      </View>
+    );
+
+  return <LiveCall />;
+}
+
+function LiveCall() {
+  const call = useCall();
+  const insets = useSafeAreaInsets();
+  const [text, setText] = useState('');
+  const list = useRef<FlatList>(null);
+  const elapsed = useElapsed(call.phase === 'live');
+  const ended = call.phase === 'ended';
+
   const close = () => {
     call.dismiss();
     if (router.canGoBack()) router.back();
   };
   const send = (s: string) => {
-    call.say(s);
+    if (!s.trim()) return;
+    call.say(s.trim());
     setText('');
   };
+  const status =
+    call.phase === 'connecting' ? 'Connecting…' : ended ? `Call ended · ${elapsed}` : elapsed;
+  const lines = [...call.lines];
 
-  if (call.phase === 'ringing') {
-    return (
-      <View style={[styles.full, { backgroundColor: '#14161f' }]}>
-        <Text style={styles.caller}>Friday</Text>
-        <Text style={styles.sub}>is calling…</Text>
-        <Text style={[styles.sub, { marginTop: 24, paddingHorizontal: 32, textAlign: 'center' }]}>
-          {call.reason}
-        </Text>
-        <View style={styles.ringButtons}>
-          <Button
-            title="Decline"
-            kind="danger"
-            onPress={() => void call.decline()}
-            style={{ flex: 1 }}
-          />
-          <Button
-            title="Answer"
-            kind="good"
-            onPress={() => void call.answer()}
-            style={{ flex: 1 }}
-            testID="answer"
-          />
-        </View>
-      </View>
-    );
-  }
-
-  const ended = call.phase === 'ended';
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.paper }}>
-      <View style={[styles.header, { backgroundColor: t.card, borderBottomColor: t.line }]}>
-        <View>
-          <Text style={{ color: t.ink, fontSize: 18, fontWeight: '700' }}>Call with Friday</Text>
-          <Text style={{ color: t.muted }}>
-            {call.phase === 'connecting'
-              ? 'Connecting…'
-              : ended
-                ? 'Call ended'
-                : call.mode === 'livekit'
-                  ? 'Live · voice'
-                  : 'Live'}
+    <KeyboardAvoidingView
+      behavior="padding"
+      automaticOffset
+      style={{ flex: 1, backgroundColor: t.paper, paddingTop: insets.top + 12 }}
+    >
+      <View style={styles.header}>
+        <Mark size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.headline, { color: t.ink }]}>Friday</Text>
+          <Text
+            style={[
+              type.footnote,
+              { color: ended ? t.muted : t.good, fontVariant: ['tabular-nums'] },
+            ]}
+          >
+            {status}
           </Text>
         </View>
-        {ended ? (
-          <Button title="Close" kind="secondary" onPress={close} />
-        ) : (
-          <Button title="Hang up" kind="danger" onPress={() => void call.hangUp()} />
-        )}
       </View>
 
       {call.confirm && (
-        <Card style={{ margin: 16, borderColor: t.brand, borderWidth: 2, gap: 10 }}>
-          <Text style={{ color: t.ink, fontWeight: '700', fontSize: 16 }}>
-            {call.confirm.summary}
-          </Text>
+        <Card style={styles.confirm}>
+          <Text style={[type.headline, { color: t.ink }]}>{call.confirm.summary}</Text>
           {call.confirm.amount !== null && (
-            <Text style={{ color: t.ink, fontSize: 28, fontWeight: '700' }}>
+            <Text style={[type.largeTitle, { color: t.ink, fontVariant: ['tabular-nums'] }]}>
               {money(call.confirm.amount, call.confirm.currency)}
             </Text>
           )}
-          <Text style={{ color: t.muted }}>You said yes. Confirm here to make it happen.</Text>
+          <Text style={[type.footnote, { color: t.muted }]}>
+            You said yes. Confirm here to make it happen.
+          </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button
-              title="Confirm"
-              kind="good"
-              onPress={() => void call.confirmApproval('approve')}
-              style={{ flex: 1 }}
-            />
             <Button
               title="Cancel"
               kind="secondary"
               onPress={() => void call.confirmApproval('reject')}
+              style={{ flex: 1 }}
+            />
+            <Button
+              title="Confirm"
+              kind="good"
+              onPress={() => {
+                haptic.success();
+                void call.confirmApproval('approve');
+              }}
+              style={{ flex: 1.4 }}
             />
           </View>
         </Card>
@@ -111,77 +145,211 @@ export default function CallScreen() {
 
       <FlatList
         ref={list}
-        data={[...call.lines]}
+        data={lines}
         keyExtractor={(l) => String(l.id)}
-        contentContainerStyle={{ padding: 16, gap: 8, flexGrow: 1 }}
+        contentContainerStyle={styles.captions}
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
         ListEmptyComponent={
-          call.note ? (
-            <Text style={{ color: t.bad, textAlign: 'center' }}>{call.note}</Text>
-          ) : undefined
-        }
-        renderItem={({ item }) => (
-          <Text style={{ color: item.who === 'you' ? t.muted : t.ink, fontSize: 16 }}>
-            <Text style={{ fontWeight: '700' }}>{item.who === 'you' ? 'You: ' : 'Friday: '}</Text>
-            {item.text}
+          <Text style={[type.callout, { color: call.note ? t.bad : t.faint, textAlign: 'center' }]}>
+            {call.note ?? (call.phase === 'connecting' ? '' : 'Say hello. Captions appear here.')}
           </Text>
-        )}
+        }
+        renderItem={({ item, index }) => {
+          // The current exchange stays bright; older lines step back.
+          const recent = index >= lines.length - 2;
+          return item.who === 'you' ? (
+            <Text style={[type.callout, { color: t.muted, opacity: recent ? 1 : 0.5 }]}>
+              <Text style={{ fontWeight: '600' }}>You </Text>
+              {item.text}
+            </Text>
+          ) : (
+            <Text style={[styles.caption, { opacity: recent ? 1 : 0.45 }]}>{item.text}</Text>
+          );
+        }}
       />
 
       {call.mode !== 'livekit' && !ended && (
-        <View
-          style={{
-            padding: 12,
-            gap: 8,
-            borderTopWidth: 1,
-            borderTopColor: t.line,
-            backgroundColor: t.card,
-          }}
-        >
+        <View style={{ paddingHorizontal: 16, gap: 8, paddingBottom: 8 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button title="Yes" kind="secondary" onPress={() => send('Yes')} style={{ flex: 1 }} />
             <Button title="No" kind="secondary" onPress={() => send('No')} style={{ flex: 1 }} />
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={styles.composer}>
             <TextInput
               value={text}
               onChangeText={setText}
               onSubmitEditing={() => send(text)}
               placeholder="Say something"
-              placeholderTextColor={t.muted}
-              style={[styles.input, { borderColor: t.line, color: t.ink }]}
+              placeholderTextColor={t.faint}
+              selectionColor={t.brand}
+              cursorColor={t.brand}
+              style={[type.body, { flex: 1, color: t.ink, paddingVertical: 6 }]}
             />
-            <Button
-              title="Send"
-              onPress={() => send(text)}
+            <IconButton
+              icon={Send}
+              label="Send"
+              kind="primary"
+              size={34}
               disabled={!text.trim() || call.phase !== 'live'}
+              onPress={() => send(text)}
             />
           </View>
         </View>
       )}
+
+      <View style={{ alignItems: 'center', paddingTop: 12, paddingBottom: insets.bottom + 24 }}>
+        {ended ? (
+          <Button
+            title="Close"
+            kind="secondary"
+            size="lg"
+            onPress={close}
+            style={{ alignSelf: 'stretch', marginHorizontal: 16 }}
+          />
+        ) : (
+          <RoundAction
+            label="End"
+            icon={PhoneOff}
+            color={t.bad}
+            onPress={() => {
+              haptic.firm();
+              void call.hangUp();
+            }}
+          />
+        )}
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
+function RoundAction(props: {
+  label: string;
+  icon: typeof Phone;
+  color: string;
+  onPress: () => void;
+  testID?: string;
+}) {
+  const Icon = props.icon;
+  return (
+    <View style={{ alignItems: 'center', gap: 10 }}>
+      <Press
+        testID={props.testID}
+        accessibilityLabel={props.label}
+        onPress={props.onPress}
+        scaleTo={0.92}
+        style={[styles.round, { backgroundColor: props.color }]}
+      >
+        <Icon size={30} color="#fff" strokeWidth={2.25} />
+      </Press>
+      <Text style={[type.footnote, { color: t.muted }]}>{props.label}</Text>
+    </View>
+  );
+}
+
+/** Two soft rings leaving the mark while it rings. Gone under reduced motion. */
+function Pulse() {
+  const reduced = useReducedMotion();
+  return (
+    <View style={{ width: 112, height: 112, alignItems: 'center', justifyContent: 'center' }}>
+      {!reduced &&
+        [0, 900].map((delay) => (
+          <Animated.View
+            key={delay}
+            style={[
+              styles.ring,
+              {
+                animationName: {
+                  from: { transform: [{ scale: 0.9 }], opacity: 0.55 },
+                  to: { transform: [{ scale: 1.9 }], opacity: 0 },
+                },
+                animationDuration: 1800,
+                animationDelay: delay,
+                animationIterationCount: 'infinite',
+                animationTimingFunction: 'ease-out',
+              },
+            ]}
+          />
+        ))}
+      <Mark size={96} />
+    </View>
+  );
+}
+
+/** m:ss since the call went live; frozen once it ends. */
+function useElapsed(live: boolean): string {
+  const [start, setStart] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!live) return;
+    setStart((s) => s ?? Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+  const s = start ? Math.max(0, Math.floor((now - start) / 1000)) : 0;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 const styles = StyleSheet.create({
-  full: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  caller: { color: '#fff', fontSize: 40, fontWeight: '700' },
-  sub: { color: '#c9ccd6', fontSize: 18 },
+  full: {
+    flex: 1,
+    backgroundColor: t.paper,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reason: { color: t.ink, textAlign: 'center', maxWidth: 300, marginTop: 20, opacity: 0.85 },
   ringButtons: {
-    position: 'absolute',
-    bottom: 64,
-    left: 32,
-    right: 32,
     flexDirection: 'row',
-    gap: 24,
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    paddingHorizontal: 56,
+  },
+  round: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ring: {
+    position: 'absolute',
+    width: 104,
+    height: 104,
+    borderRadius: 28,
+    borderWidth: 2,
+    borderColor: t.brand,
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
-    paddingTop: 48,
-    borderBottomWidth: 1,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
   },
-  input: { flex: 1, borderWidth: 1, borderRadius: 24, paddingHorizontal: 16, fontSize: 16 },
+  confirm: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderColor: t.brand,
+    borderWidth: 1.5,
+    gap: 10,
+  },
+  captions: {
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    gap: 14,
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+  },
+  caption: { fontSize: 22, lineHeight: 30, fontWeight: '500', letterSpacing: -0.2, color: t.ink },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: t.card,
+    borderColor: t.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 5,
+  },
 });

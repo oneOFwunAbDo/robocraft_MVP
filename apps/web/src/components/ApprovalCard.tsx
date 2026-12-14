@@ -1,24 +1,36 @@
 import type { ApprovalDto } from '@friday/contracts';
+import { Check, Clock, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { HoldButton } from './HoldButton';
 
 const tierLabel: Record<string, string> = {
-  T0_READ: 'Read',
-  T1_REVERSIBLE: 'Reversible',
+  T0_READ: 'Read only',
+  T1_REVERSIBLE: 'Can be undone',
+  T1_MESSAGE: 'Speaks for you',
   T2_FINANCIAL: 'Money',
-  T3_LEGAL_IRREVERSIBLE: 'Legal / irreversible',
+  T3_LEGAL_IRREVERSIBLE: "Can't be undone",
 };
 
-const stateTone: Record<string, string> = {
-  Approved: 'text-good',
-  Rejected: 'text-bad',
-  Expired: 'text-muted',
-  Confirming: 'text-brand',
-  Ringing: 'text-brand',
+const stateLabel: Record<string, string> = {
+  Pending: 'Waiting for you',
+  Notified: 'Waiting for you',
+  Ringing: 'Calling you',
+  Confirming: 'Confirm on screen',
+  Approved: 'Approved',
+  Rejected: 'Rejected',
+  Expired: 'Expired',
 };
 
 export function money(amount: number | null, currency: string | null): string | null {
   if (amount === null) return null;
   return `${amount.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${currency ?? ''}`.trim();
 }
+
+/** Money and anything irreversible is signed with a hold, not a tap. */
+const needsSignature = (a: ApprovalDto) =>
+  a.riskTier === 'T2_FINANCIAL' || a.riskTier === 'T3_LEGAL_IRREVERSIBLE';
 
 export function ApprovalCard({
   approval,
@@ -34,72 +46,78 @@ export function ApprovalCard({
   const open = !['Approved', 'Rejected', 'Expired'].includes(approval.state);
   const confirming = approval.state === 'Confirming';
   const amount = money(approval.amount, approval.currency);
+  const decide = confirming ? onConfirm : onDecide;
+  const signed = confirming || needsSignature(approval);
+
+  const when = new Date(open ? approval.expiresAt : approval.createdAt).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
   return (
     <article
       data-testid="approval"
-      className={`rounded-2xl border bg-card p-5 shadow-sm ${confirming ? 'border-brand ring-2 ring-brand/30' : 'border-line'}`}
+      className={cn(
+        'relative animate-rise overflow-hidden rounded-xl border bg-card p-5',
+        open ? 'border-warning/30' : 'opacity-75',
+      )}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full border border-line px-2 py-0.5">
-          {tierLabel[approval.riskTier] ?? approval.riskTier}
-        </span>
-        <span className={`font-medium ${stateTone[approval.state] ?? 'text-muted'}`}>
-          {approval.state}
-        </span>
-        <span className="ms-auto text-muted">
-          {open
-            ? `expires ${new Date(approval.expiresAt).toLocaleString()}`
-            : new Date(approval.createdAt).toLocaleString()}
+        <Badge variant="outline">{tierLabel[approval.riskTier] ?? approval.riskTier}</Badge>
+        <Badge
+          variant={
+            approval.state === 'Approved'
+              ? 'success'
+              : approval.state === 'Rejected'
+                ? 'destructive'
+                : open
+                  ? 'warning'
+                  : 'secondary'
+          }
+        >
+          {approval.state === 'Approved' && <Check aria-hidden />}
+          {approval.state === 'Rejected' && <X aria-hidden />}
+          {stateLabel[approval.state] ?? approval.state}
+          <span className="sr-only"> ({approval.state})</span>
+        </Badge>
+        <span className="ms-auto inline-flex items-center gap-1 text-muted-foreground">
+          <Clock className="size-3.5" aria-hidden />
+          {open ? `until ${when}` : when}
         </span>
       </div>
-      <p className="mt-3 text-lg leading-snug font-medium">{approval.summary}</p>
-      {amount && <p className="mt-1 text-3xl font-semibold tracking-tight">{amount}</p>}
+
+      <p className="mt-3 text-base leading-snug font-medium text-balance" dir="auto">
+        {approval.summary}
+      </p>
+      {amount && (
+        <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{amount}</p>
+      )}
       {confirming && (
-        <p className="mt-2 text-sm text-muted">
-          You said yes on the call. Money only moves after you confirm here.
+        <p className="mt-2 text-sm text-muted-foreground">
+          You said yes on the call. Money only moves after you sign here.
         </p>
       )}
-      {open && (
-        <div className="mt-4 flex gap-2">
-          {confirming ? (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onConfirm?.('approve')}
-                className="flex-1 rounded-lg bg-brand px-4 py-2.5 font-medium text-brand-ink disabled:opacity-50"
-              >
-                Confirm {amount ?? ''}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onConfirm?.('reject')}
-                className="rounded-lg border border-line px-4 py-2.5 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-            </>
+
+      {open && decide && (
+        <div className="mt-5 flex flex-wrap gap-2">
+          {signed ? (
+            <HoldButton
+              label={
+                confirming ? `Confirm ${amount ?? ''}`.trim() : `Approve ${amount ?? ''}`.trim()
+              }
+              disabled={busy}
+              onConfirm={() => decide('approve')}
+            >
+              Hold to sign{amount ? ` · ${amount}` : ''}
+            </HoldButton>
           ) : (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onDecide?.('approve')}
-                className="flex-1 rounded-lg bg-good px-4 py-2.5 font-medium text-white disabled:opacity-50"
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onDecide?.('reject')}
-                className="flex-1 rounded-lg border border-line px-4 py-2.5 disabled:opacity-50"
-              >
-                Reject
-              </button>
-            </>
+            <Button size="lg" className="flex-1" disabled={busy} onClick={() => decide('approve')}>
+              Approve
+            </Button>
           )}
+          <Button size="lg" variant="outline" disabled={busy} onClick={() => decide('reject')}>
+            {confirming ? 'Cancel' : 'Reject'}
+          </Button>
         </div>
       )}
     </article>

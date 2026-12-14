@@ -144,6 +144,26 @@ const t1Options = [
   opt('AUTO_NOTIFY', 'Do it, then tell me', 'اعملها وبعدين خبّرني'),
   opt('ALWAYS_ASK', 'Ask me first', 'اسألني قبل'),
 ];
+const messageOptions = [
+  opt('AUTO_NOTIFY', 'Send it, then tell me', 'ابعتها وبعدين خبّرني'),
+  opt('ALWAYS_ASK', 'Show me first', 'فرجيني قبل'),
+];
+const webmailOptions = [
+  opt('gmail', 'Gmail', 'جيميل'),
+  opt('outlook', 'Outlook (personal)', 'أوتلوك (شخصي)'),
+  opt('outlook-work', 'Outlook (work or school)', 'أوتلوك (شغل)'),
+  opt('other', 'Something else', 'إشي ثاني'),
+];
+const watchOptions = [
+  opt('off', "Don't watch them", 'لا تراقبها'),
+  opt('5', 'Every 5 minutes', 'كل ٥ دقايق'),
+  opt('15', 'Every 15 minutes', 'كل ربع ساعة'),
+  opt('60', 'Every hour', 'كل ساعة'),
+];
+/** How often Friday checks the owner's inboxes for new messages; "off" or minutes. */
+export const WATCH_SLOT = 'tools.watch';
+export const WATCH_RULES_SLOT = 'tools.watchRules';
+export const WATCH_MINUTES = [5, 15, 60] as const;
 const urgentOptions = [
   opt('ring', 'Ring me', 'رنّ عليّ'),
   opt('push', 'Send a notification', 'ابعت إشعار'),
@@ -312,6 +332,26 @@ export const QUESTIONS: readonly Question[] = [
     },
   },
 
+  {
+    id: 'tour.stock',
+    chapter: 'tour',
+    slot: 'business.stockItems',
+    format: 'open',
+    value: text(),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          "Do you keep stock that you reorder regularly? Name a few items, or skip this if you don't.",
+        fun: "Anything you keep in stock that keeps running out? Name a few and I'll keep count. No stock? Skip it.",
+      },
+      ar: {
+        plain: 'في عندك بضاعة أو مواد بتطلبها بشكل دوري؟ عدّدلي كم وحدة، أو تخطّى السؤال إذا ما في.',
+        fun: 'في أغراض عندك دايماً بتخلص؟ عدّدلي كم وحدة وأنا بعدّها. ما عندك بضاعة؟ تخطّاه.',
+      },
+    },
+  },
+
   // ── 3. Follow the money ──────────────────────────────────────────────────
   {
     id: 'money.autoSpendLimit',
@@ -453,6 +493,28 @@ export const QUESTIONS: readonly Question[] = [
     proposes: (value) => ({ riskTier: 'T1_REVERSIBLE', mode: value as PolicyMode }),
   },
 
+  {
+    id: 'rather.messages',
+    chapter: 'rather',
+    slot: 'policy.T1_MESSAGE.mode',
+    format: 'this-or-that',
+    value: z.enum(['AUTO_NOTIFY', 'ALWAYS_ASK']),
+    options: messageOptions,
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          'When I message or email someone for you (a supplier, a customer), should I send it and tell you, or show you first?',
+        fun: 'When I write to people for you, do I hit send and tell you after, or show you first so you can fix my typos?',
+      },
+      ar: {
+        plain: 'لما أبعت رسالة أو إيميل لحدا عنك (مورد، زبون)، بعتها وبخبرك، ولا بفرجيك قبل؟',
+        fun: 'لما أكتب للناس عنك، بكبس إرسال وبخبرك بعدين، ولا بفرجيك قبل عشان تصلّح أغلاطي؟',
+      },
+    },
+    proposes: (value) => ({ riskTier: 'T1_MESSAGE', mode: value as PolicyMode }),
+  },
+
   // ── 6. When can I bother you? ────────────────────────────────────────────
   {
     id: 'bother.quietHours',
@@ -483,11 +545,11 @@ export const QUESTIONS: readonly Question[] = [
     copy: {
       en: {
         plain: 'If something urgent happens at night, how should I reach you?',
-        fun: "It's 2 a.m. and the fridge broke. Ring you, text you, or let you sleep and handle it?",
+        fun: "It's 2 a.m. and something urgent comes up. Ring you, text you, or let you sleep and handle it?",
       },
       ar: {
         plain: 'إذا صار شي مستعجل بالليل، كيف أوصلك؟',
-        fun: 'الساعة ٢ الصبح والتلاجة خربت. برن عليك، بعتلك، ولا بخليك نايم وبتصرف؟',
+        fun: 'الساعة ٢ الصبح وصار شي مستعجل. برن عليك، بعتلك، ولا بخليك نايم وبتصرف؟',
       },
     },
   },
@@ -527,6 +589,101 @@ export const QUESTIONS: readonly Question[] = [
       ar: {
         plain: 'أي إيميل بتستعمل للشغل؟',
         fun: 'على أي إيميل بيبعتوا الموردين؟ بوعدك ما أقرأ النشرات الإعلانية.',
+      },
+    },
+  },
+  {
+    id: 'tools.webmail',
+    chapter: 'tools',
+    slot: 'tools.webmail',
+    format: 'choice',
+    value: choiceOf(webmailOptions),
+    options: webmailOptions,
+    importance: 'normal',
+    copy: {
+      en: {
+        plain: 'Where do you read that email?',
+        fun: 'And where do you open it: Gmail, Outlook, or something else?',
+      },
+      ar: {
+        plain: 'وين بتفتح الإيميل؟',
+        fun: 'ووين بتفتحه: جيميل، أوتلوك، ولا إشي ثاني؟',
+      },
+    },
+  },
+  {
+    id: 'tools.whatsapp',
+    chapter: 'tools',
+    slot: 'member.whatsapp',
+    format: 'open',
+    value: text(40),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          'What is your own WhatsApp number, with the country code? I send your updates there.',
+        fun: "Your own WhatsApp number, with the country code? That's where your updates and summaries go. No memes, promise.",
+      },
+      ar: {
+        plain: 'شو رقم الواتساب تبعك مع مفتاح الدولة؟ عليه ببعتلك التحديثات.',
+        fun: 'رقم الواتساب تبعك مع مفتاح الدولة؟ عليه ببعتلك الملخصات والتحديثات، وبوعدك بلا ميمز.',
+      },
+    },
+  },
+  {
+    id: 'tools.discord',
+    chapter: 'tools',
+    slot: 'member.discord',
+    format: 'open',
+    value: text(80),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain: 'If you use Discord, which channel or username should I send your updates to?',
+        fun: 'Discord person? Tell me the channel or your username and I will report there too.',
+      },
+      ar: {
+        plain: 'إذا بتستعمل ديسكورد، على أي قناة أو اسم مستخدم ببعتلك التحديثات؟',
+        fun: 'بتستعمل ديسكورد؟ قلّي القناة أو اسم المستخدم وببعتلك عليه كمان.',
+      },
+    },
+  },
+  {
+    id: 'tools.watch',
+    chapter: 'tools',
+    slot: WATCH_SLOT,
+    format: 'choice',
+    value: choiceOf(watchOptions),
+    options: watchOptions,
+    importance: 'normal',
+    copy: {
+      en: {
+        plain: 'How often should I check your WhatsApp, email and Discord for new messages?',
+        fun: 'Want me to keep an eye on your WhatsApp, email and Discord? How often should I peek?',
+      },
+      ar: {
+        plain: 'كل قديش أشيك على الواتساب والإيميل والديسكورد إذا في رسائل جديدة؟',
+        fun: 'بدك أضل عيني على الواتساب والإيميل والديسكورد؟ كل قديش أطل؟',
+      },
+    },
+  },
+  {
+    id: 'tools.watchRules',
+    chapter: 'tools',
+    slot: WATCH_RULES_SLOT,
+    format: 'open',
+    value: text(600),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          'When a new message comes in, what should I do with it? For example: tell me only about customers and suppliers, answer simple questions myself, ignore ads.',
+        fun: 'New message lands. What do I do: tell you everything, only the important ones, or answer the easy ones myself?',
+      },
+      ar: {
+        plain:
+          'لما تيجي رسالة جديدة، شو أعمل فيها؟ مثلاً: احكيلي بس عن الزباين والموردين، رد على الأسئلة البسيطة، وتجاهل الإعلانات.',
+        fun: 'إجت رسالة جديدة. شو أعمل: أحكيلك عن كل إشي، بس المهم، ولا أرد ع السهل لحالي؟',
       },
     },
   },

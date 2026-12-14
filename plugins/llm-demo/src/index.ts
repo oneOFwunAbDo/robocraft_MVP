@@ -10,8 +10,9 @@ import { z } from 'zod';
 
 /**
  * An offline, rule-based stand-in for a real model, for demos without an API key and for
- * deterministic browser tests. It plays the demo story: check stock → quote → order (which the
- * policy gate pauses) → greet on the call → record a spoken yes or no → confirm.
+ * deterministic browser tests. It plays the demo story: set up the stock list from the owner's
+ * words → check stock → quote → order (which the policy gate pauses) → greet on the call →
+ * record a spoken yes or no → confirm.
  * It only calls tools the request offers, so the policy gate and approvals run for real.
  * Never bind it in production: it understands a few phrases, not language.
  */
@@ -78,6 +79,10 @@ export function respond(req: LlmRequest): LlmEvent[] {
     switch (last.toolId) {
       case 'inventory.check': {
         const items = (out.items as Item[] | undefined) ?? [];
+        if (items.length === 0)
+          return say(
+            "Your stock list is empty, so I can't tell what's running low yet. Tell me what you keep in stock, or add items on the Stock screen.",
+          );
         const low = items.filter((i) => i.low);
         const first = low[0];
         if (!first) return say('Stock looks healthy. Nothing needs ordering today.');
@@ -114,6 +119,12 @@ export function respond(req: LlmRequest): LlmEvent[] {
       }
       case 'profile.record':
         return say('Got it, thanks! I wrote that down.');
+      case 'inventory.upsertItems': {
+        const saved = (out.saved as { name: string }[] | undefined) ?? [];
+        return say(
+          `I added ${saved.map((i) => i.name).join(', ')} to your stock list. Set counts and reorder levels on the Stock screen, or just tell me.`,
+        );
+      }
       default:
         return say('Done.');
     }
@@ -158,8 +169,20 @@ export function respond(req: LlmRequest): LlmEvent[] {
   if (name && has('profile.record'))
     return use('profile.record', { questionId: 'boss.name', value: name });
 
+  const listed = /^Set up the stock list[\s\S]*What the owner said: "([\s\S]+)"\s*$/.exec(
+    text,
+  )?.[1];
+  if (background && listed && has('inventory.upsertItems')) {
+    const names = listed
+      .split(/,|،|;|\n|\band\b|\bو/i)
+      .map((n) => n.trim().replace(/\.$/, ''))
+      .filter((n) => n.length > 1)
+      .slice(0, 20);
+    if (names.length)
+      return use('inventory.upsertItems', { items: names.map((name) => ({ name })) });
+  }
   if (background && has('inventory.check')) return use('inventory.check', {});
-  if (/stock|inventory|flour|مخزون|طحين/i.test(text) && has('inventory.check'))
+  if (/stock|inventory|running low|مخزون|بضاعة/i.test(text) && has('inventory.check'))
     return use('inventory.check', {});
   if (/\border\b|اطلب/i.test(text) && YES.test(text) && has('supplier.placeOrder')) {
     const low = lastInventory(req.messages)?.find((i) => i.low);

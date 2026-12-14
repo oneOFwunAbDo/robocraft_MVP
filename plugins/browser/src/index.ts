@@ -1,0 +1,429 @@
+import {
+  BrowserPort,
+  defineAdapter,
+  definePlugin,
+  defineTool,
+  type PageSnapshot,
+  type PageTarget,
+  SpeechPort,
+} from '@friday/adapter-kit';
+import { z } from 'zod';
+import {
+  DISCORD_LOGIN_HELP,
+  discordInbox,
+  discordMessages,
+  discordOpen,
+  discordReady,
+  discordSend,
+  gmailList,
+  gmailRead,
+  LOGIN_HELP,
+  lastMessages,
+  openChat,
+  sendEmail,
+  sendFile,
+  sendText,
+  type Webmail,
+  whatsappInbox,
+  whatsappState,
+} from './apps.js';
+import { PlaywrightBrowser } from './browser.js';
+
+export { composeUrl, type Webmail } from './apps.js';
+export { normalizeUrl, PlaywrightBrowser } from './browser.js';
+
+/** One real browser per process: it is a window on the owner's computer, shared by all tasks. */
+const browsers = new Map<string, PlaywrightBrowser>();
+
+const target = z
+  .object({
+    ref: z
+      .string()
+      .optional()
+      .describe('The ref of an element from the last page you read, e.g. "e12"'),
+    text: z.string().optional().describe("The element's visible text or label, if you have no ref"),
+  })
+  .refine((t) => t.ref || t.text, 'Give a ref or the visible text');
+
+const page = z.object({
+  url: z.string(),
+  title: z.string(),
+  text: z.string(),
+  elements: z.array(z.object({ ref: z.string(), role: z.string(), label: z.string() })),
+});
+
+const view = (p: PageSnapshot) => ({ ...p, elements: [...p.elements] });
+const toTarget = (t: { ref?: string | undefined; text?: string | undefined }): PageTarget => ({
+  ...(t.ref ? { ref: t.ref } : {}),
+  ...(t.text ? { text: t.text } : {}),
+});
+/** Buttons that complete a purchase or payment: they need the money approval, not a plain click. */
+export const spendsMoney = (label: string) =>
+  /\b(pay|place (your )?order|buy|purchase|complete (order|purchase|payment)|confirm (order|payment|purchase)|subscribe|donate)\b|ادفع|دفع|اشتر|شراء|تأكيد الطلب/i.test(
+    label,
+  );
+/** 13 to 19 digits that pass the Luhn check: a payment card number. */
+export const looksLikeCard = (text: string) =>
+  (text.match(/(?:\d[ -]?){13,19}/g) ?? []).some((m) => {
+    const digits = m.replace(/\D/g, '');
+    let sum = 0;
+    for (let i = 0; i < digits.length; i++) {
+      let d = Number(digits[digits.length - 1 - i]);
+      if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+      sum += d;
+    }
+    return digits.length >= 13 && sum % 10 === 0;
+  });
+const quote = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+const browserTools = [
+  defineTool({
+    id: 'browser.open',
+    description:
+      "Open a web page in Friday's browser (a window on the owner's computer, with its own saved logins) and read it. Use it to look things up, check a supplier's site, or start any task on a website. Returns the page text and the elements you can click or type in, each with a ref.",
+    risk: 'T0_READ',
+    latency: 'fast',
+    requires: [BrowserPort],
+    input: z.object({ url: z.string().min(3).describe('A full URL or a domain like example.com') }),
+    output: page,
+    run: async ({ url }, ctx) => view(await (await ctx.port(BrowserPort)).open(url)),
+  }),
+  defineTool({
+    id: 'browser.read',
+    description:
+      'Read the page that is open in the browser right now (after the owner or a site changed it).',
+    risk: 'T0_READ',
+    latency: 'fast',
+    requires: [BrowserPort],
+    input: z.object({}),
+    output: page,
+    run: async (_, ctx) => view(await (await ctx.port(BrowserPort)).snapshot()),
+  }),
+  defineTool({
+    id: 'browser.click',
+    description:
+      'Click a link, button or other element on the open page. Read the page first and pass the ref. To message or email people, use the WhatsApp and email tools, not raw clicks.',
+    risk: 'T1_REVERSIBLE',
+    latency: 'fast',
+    requires: [BrowserPort],
+    input: target,
+    output: page,
+    run: async (t, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      const [label = ''] = t.ref ? await browser.texts(toTarget(t), 1) : [];
+      if (spendsMoney(`${t.text ?? ''} ${label}`))
+        throw new Error(
+          'That button spends money. Use browser.purchase with the amount, so the owner approves it first.',
+        );
+      return view(await browser.click(toTarget(t)));
+    },
+    describe: async (t) => `Click "${t.text ?? t.ref}" in the browser`,
+  }),
+  defineTool({
+    id: 'browser.purchase',
+    description:
+      'Press the final button that spends money on a website (Place order, Pay, Buy now, Subscribe) after the cart and checkout are filled in. Give the exact total shown on the page. The owner approves the amount first. To enter a saved card, use browser.pay instead.',
+    risk: 'T2_FINANCIAL',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      button: target,
+      merchant: z.string().min(2).max(80).describe('The shop or site, e.g. "Amazon"'),
+      amount: z.number().positive().describe('The total shown on the page'),
+      currency: z.string().length(3).describe('ISO code, e.g. USD or JOD'),
+      what: z.string().min(2).max(200).describe('What is being bought'),
+    }),
+    output: page,
+    spend: async ({ amount, currency }) => ({ amount, currency: currency.toUpperCase() }),
+    run: async ({ button }, ctx) =>
+      view(await (await ctx.port(BrowserPort)).click(toTarget(button))),
+    describe: async ({ merchant, amount, currency, what }) =>
+      `Buy ${quote(what, 80)} from ${merchant} for ${amount} ${currency.toUpperCase()}`,
+  }),
+  defineTool({
+    id: 'browser.type',
+    description:
+      'Type into a field on the open page (search boxes, forms). Set submit to press Enter after. Never type passwords or card numbers: use browser.signIn and browser.pay with what the owner saved.',
+    risk: 'T1_REVERSIBLE',
+    latency: 'fast',
+    requires: [BrowserPort],
+    input: z.object({
+      field: target,
+      text: z.string().max(5000),
+      submit: z.boolean().default(false),
+    }),
+    output: page,
+    run: async ({ field, text, submit }, ctx) => {
+      if (looksLikeCard(text))
+        throw new Error(
+          'That looks like a card number. Use browser.pay with a saved card instead.',
+        );
+      return view(await (await ctx.port(BrowserPort)).type(toTarget(field), text, { submit }));
+    },
+    describe: async ({ text }) => `Type "${quote(text, 60)}" in the browser`,
+  }),
+  defineTool({
+    id: 'browser.press',
+    description: 'Press a key on the open page, e.g. Enter, Escape, Tab, PageDown.',
+    risk: 'T1_REVERSIBLE',
+    latency: 'fast',
+    requires: [BrowserPort],
+    input: z.object({ key: z.string().min(1).max(40) }),
+    output: page,
+    run: async ({ key }, ctx) => view(await (await ctx.port(BrowserPort)).press(key)),
+  }),
+];
+
+const to = z
+  .string()
+  .min(2)
+  .max(80)
+  .describe('A phone number with country code (+962…), or the exact name of a saved WhatsApp chat');
+
+const whatsappTools = [
+  defineTool({
+    id: 'whatsapp.status',
+    description:
+      "Check whether WhatsApp is linked in Friday's browser. If it isn't, tells you how the owner links it.",
+    risk: 'T0_READ',
+    latency: 'fast',
+    requires: [BrowserPort],
+    input: z.object({}),
+    output: z.object({
+      state: z.enum(['ready', 'needs-login', 'loading']),
+      help: z.string().optional(),
+    }),
+    run: async (_, ctx) => {
+      const state = await whatsappState(await ctx.port(BrowserPort));
+      return state === 'needs-login' ? { state, help: LOGIN_HELP } : { state };
+    },
+  }),
+  defineTool({
+    id: 'whatsapp.send',
+    description:
+      "Send a WhatsApp message from the owner's WhatsApp to a person or business. Write it the way the owner would, in the language the recipient uses.",
+    risk: 'T1_MESSAGE',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ to, text: z.string().min(1).max(4000) }),
+    output: z.object({ sent: z.literal(true), to: z.string() }),
+    run: async ({ to, text }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
+      await openChat(browser, to);
+      await sendText(browser, text);
+      return { sent: true as const, to };
+    },
+    describe: async ({ to, text }) => `WhatsApp ${to}: "${quote(text)}"`,
+  }),
+  defineTool({
+    id: 'whatsapp.sendVoice',
+    description:
+      'Send a voice message on WhatsApp: Friday speaks the text and sends the recording. Use it when the owner asks for a voice note, or for someone who prefers listening.',
+    risk: 'T1_MESSAGE',
+    latency: 'slow',
+    requires: [BrowserPort, SpeechPort],
+    input: z.object({
+      to,
+      text: z.string().min(1).max(1500).describe('What the voice message says'),
+      lang: z.enum(['en', 'ar']).default('en'),
+    }),
+    output: z.object({ sent: z.literal(true), to: z.string(), seconds: z.number().nullable() }),
+    run: async ({ to, text, lang }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
+      const clip = await (await ctx.port(SpeechPort)).synthesize(text, lang);
+      await openChat(browser, to);
+      await sendFile(browser, clip.path);
+      return {
+        sent: true as const,
+        to,
+        seconds: clip.durationMs === null ? null : Math.round(clip.durationMs / 1000),
+      };
+    },
+    describe: async ({ to, text }) => `Voice message to ${to}: "${quote(text)}"`,
+  }),
+  defineTool({
+    id: 'whatsapp.inbox',
+    description:
+      'See which WhatsApp chats have unread messages (or, if none, the latest chats), with a preview of each. Use whatsapp.read to open one.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      limit: z.number().int().min(1).max(30).default(10),
+      unreadOnly: z.boolean().default(false).describe('Only chats with unread messages'),
+    }),
+    output: z.object({ chats: z.array(z.string()) }),
+    run: async ({ limit, unreadOnly }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
+      return { chats: await whatsappInbox(browser, limit, unreadOnly) };
+    },
+  }),
+  defineTool({
+    id: 'whatsapp.read',
+    description:
+      'Read the latest messages in a WhatsApp chat, to see what someone said or replied.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ chat: to, limit: z.number().int().min(1).max(40).default(15) }),
+    output: z.object({ chat: z.string(), messages: z.array(z.string()) }),
+    run: async ({ chat, limit }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
+      await openChat(browser, chat);
+      return { chat, messages: await lastMessages(browser, limit) };
+    },
+  }),
+];
+
+const emailTools = [
+  defineTool({
+    id: 'email.send',
+    description:
+      "Send an email from the owner's webmail (Gmail or Outlook), in Friday's browser where the owner signed in once. Use the service the owner said they use; if you don't know it, ask.",
+    risk: 'T1_MESSAGE',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      service: z.enum(['gmail', 'outlook', 'outlook-work']),
+      to: z.string().min(3).max(300).describe('One or more addresses, comma separated'),
+      cc: z.string().max(300).optional(),
+      subject: z.string().min(1).max(200),
+      body: z.string().min(1).max(20_000),
+    }),
+    output: z.object({ sent: z.literal(true), to: z.string() }),
+    run: async ({ service, to, cc, subject, body }, ctx) => {
+      await sendEmail(await ctx.port(BrowserPort), service as Webmail, { to, cc, subject, body });
+      return { sent: true as const, to };
+    },
+    describe: async ({ to, subject }) => `Email ${to}: "${quote(subject, 70)}"`,
+  }),
+];
+
+const gmailTools = [
+  defineTool({
+    id: 'email.inbox',
+    description:
+      'List emails in the owner\'s Gmail inbox (in Friday\'s browser, signed in once): sender, subject, preview, time and whether unread. Pass a Gmail search like "is:unread", "from:supplier.com" or "newer_than:1d" to filter.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      search: z.string().max(200).optional(),
+      limit: z.number().int().min(1).max(30).default(10),
+    }),
+    output: z.object({ emails: z.array(z.object({ unread: z.boolean(), text: z.string() })) }),
+    run: async ({ search, limit }, ctx) => ({
+      emails: await gmailList(await ctx.port(BrowserPort), search, limit),
+    }),
+  }),
+  defineTool({
+    id: 'email.read',
+    description:
+      'Open and read the newest email in the owner\'s Gmail that matches a search (e.g. "from:anna subject:invoice").',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ search: z.string().min(1).max(200) }),
+    output: z.object({ subject: z.string(), text: z.string() }),
+    run: async ({ search }, ctx) => gmailRead(await ctx.port(BrowserPort), search),
+  }),
+];
+
+const where = z
+  .string()
+  .min(1)
+  .max(300)
+  .describe('A discord.com/channels/… link, or the exact name of a channel, server or friend');
+
+const discordTools = [
+  defineTool({
+    id: 'discord.send',
+    description:
+      "Send a Discord message from the owner's account (in Friday's browser, signed in once) to a channel or a friend.",
+    risk: 'T1_MESSAGE',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ to: where, text: z.string().min(1).max(2000) }),
+    output: z.object({ sent: z.literal(true), to: z.string() }),
+    run: async ({ to, text }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
+      await discordOpen(browser, to);
+      await discordSend(browser, text);
+      return { sent: true as const, to };
+    },
+    describe: async ({ to, text }) => `Discord ${to}: "${quote(text)}"`,
+  }),
+  defineTool({
+    id: 'discord.inbox',
+    description:
+      'See which Discord servers and direct messages have mentions waiting for the owner, e.g. "2 mentions, Team server". Use discord.read to open one.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ limit: z.number().int().min(1).max(30).default(10) }),
+    output: z.object({ waiting: z.array(z.string()) }),
+    run: async ({ limit }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
+      return { waiting: await discordInbox(browser, limit) };
+    },
+  }),
+  defineTool({
+    id: 'discord.read',
+    description: 'Read the latest messages in a Discord channel or conversation.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ from: where, limit: z.number().int().min(1).max(40).default(15) }),
+    output: z.object({ messages: z.array(z.string()) }),
+    run: async ({ from, limit }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
+      await discordOpen(browser, from);
+      return { messages: await discordMessages(browser, limit) };
+    },
+  }),
+];
+
+export default definePlugin({
+  id: 'browser',
+  version: '0.1.0',
+  factories: [
+    defineAdapter({
+      port: BrowserPort,
+      id: 'playwright',
+      decorate: false,
+      configSchema: z.object({
+        mode: z.enum(['windows', 'local']).default('local'),
+        port: z.coerce.number().int().min(1024).max(65535).default(9333),
+        executable: z.string().optional(),
+        profileDir: z.string().optional(),
+        headless: z
+          .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
+          .default(false),
+      }),
+      create: (cfg, ctx) => {
+        const key = `${cfg.mode}:${cfg.port}:${cfg.profileDir ?? ''}`;
+        let browser = browsers.get(key);
+        if (!browser) {
+          browser = new PlaywrightBrowser({
+            mode: cfg.mode,
+            port: cfg.port,
+            headless: cfg.headless,
+            logger: ctx.logger,
+            ...(cfg.executable ? { executable: cfg.executable } : {}),
+            ...(cfg.profileDir ? { profileDir: cfg.profileDir } : {}),
+          });
+          browsers.set(key, browser);
+        }
+        return browser;
+      },
+    }),
+  ],
+  tools: [...browserTools, ...whatsappTools, ...emailTools, ...gmailTools, ...discordTools],
+});

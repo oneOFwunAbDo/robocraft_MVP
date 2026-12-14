@@ -5,10 +5,10 @@ import { DemoLlm, respond } from './index.js';
 describeLlmContract('demo', () => ({ port: new DemoLlm(0) }));
 
 const tools = (...ids: string[]) => ids.map((id) => ({ id, description: id, inputSchema: {} }));
-const flour = {
-  sku: 'flour-25kg',
-  name: 'Flour',
-  unit: 'bags',
+const boxes = {
+  sku: 'shipping-boxes',
+  name: 'Shipping boxes',
+  unit: 'packs',
   stock: 4,
   onOrder: 0,
   reorderPoint: 15,
@@ -41,12 +41,12 @@ describe('demo model', () => {
           text: '',
           toolCalls: [{ callId: 'a', toolId: 'inventory.check', input: {} }],
         },
-        { role: 'tool', callId: 'a', toolId: 'inventory.check', output: { items: [flour] } },
+        { role: 'tool', callId: 'a', toolId: 'inventory.check', output: { items: [boxes] } },
       ],
     });
     expect(afterStock[0]).toMatchObject({
       toolId: 'supplier.quote',
-      input: { sku: 'flour-25kg', qty: 40 },
+      input: { sku: 'shipping-boxes', qty: 40 },
     });
   });
 
@@ -54,7 +54,7 @@ describe('demo model', () => {
     const id = '01a21314-6a8b-75cf-ae15-93e314674fc9';
     const events = respond({
       profile: 'voice',
-      system: `Pending approval ${id}: Order 40 × Flour for 640 JOD (Ringing)`,
+      system: `Pending approval ${id}: Order 40 × Shipping boxes for 640 JOD (Ringing)`,
       tools: tools('approvals.decide'),
       messages: [{ role: 'user', text: 'Yes, go ahead' }],
     });
@@ -72,5 +72,43 @@ describe('demo model', () => {
       messages: [{ role: 'user', text: 'how is stock?' }],
     });
     expect(events.every((e) => e.type === 'text-delta')).toBe(true);
+  });
+
+  it("sets up the stock list from the owner's own words, inventing nothing", () => {
+    const events = respond({
+      profile: 'background',
+      system: '',
+      tools: tools('inventory.upsertItems', 'inventory.check'),
+      messages: [
+        {
+          role: 'user',
+          text: 'Set up the stock list. …\n\nWhat the owner said: "Red roses, tulips and wrapping paper."',
+        },
+      ],
+    });
+    expect(events[0]).toMatchObject({
+      toolId: 'inventory.upsertItems',
+      input: { items: [{ name: 'Red roses' }, { name: 'tulips' }, { name: 'wrapping paper' }] },
+    });
+  });
+
+  it('says the stock list is empty instead of calling it healthy', () => {
+    const text = respond({
+      profile: 'chat',
+      system: '',
+      tools: tools('inventory.check'),
+      messages: [
+        { role: 'user', text: 'how is stock?' },
+        {
+          role: 'assistant',
+          text: '',
+          toolCalls: [{ callId: 'a', toolId: 'inventory.check', input: {} }],
+        },
+        { role: 'tool', callId: 'a', toolId: 'inventory.check', output: { items: [] } },
+      ],
+    })
+      .map((e) => (e.type === 'text-delta' ? e.text : ''))
+      .join('');
+    expect(text).toMatch(/stock list is empty/);
   });
 });

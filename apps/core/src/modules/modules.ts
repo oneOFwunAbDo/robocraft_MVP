@@ -11,6 +11,8 @@ import { ApprovalsService } from './approvals/approvals.service.js';
 import { AuditService } from './audit/audit.service.js';
 import { AutonomyController } from './autonomy/autonomy.controller.js';
 import { AutonomyService } from './autonomy/autonomy.service.js';
+import { InboxWatcher } from './autonomy/inbox-watcher.service.js';
+import { RoutinesService } from './autonomy/routines.service.js';
 import { BrainHandler } from './calls/brain.handler.js';
 import { CallsController } from './calls/calls.controller.js';
 import { CallsRepository } from './calls/calls.repository.js';
@@ -20,6 +22,9 @@ import { ConversationController } from './conversation/conversation.controller.j
 import { ConversationRepository } from './conversation/conversation.repository.js';
 import { ConversationService } from './conversation/conversation.service.js';
 import { EscalationService } from './escalation/escalation.service.js';
+import { InventoryController } from './inventory/inventory.controller.js';
+import { InventoryRepository } from './inventory/inventory.repository.js';
+import { InventoryService } from './inventory/inventory.service.js';
 import { MemberNotifier } from './notifications/member-notifier.js';
 import { OnboardingController } from './onboarding/onboarding.controller.js';
 import { OnboardingRepository } from './onboarding/onboarding.repository.js';
@@ -30,6 +35,8 @@ import { PolicyService } from './policy/policy.service.js';
 import { AuthGuard, AuthService, TenantScopeInterceptor } from './tenancy/auth.guard.js';
 import { TenancyRepository } from './tenancy/tenancy.repository.js';
 import { TenancyService } from './tenancy/tenancy.service.js';
+import { VaultController } from './vault/vault.controller.js';
+import { VaultService } from './vault/vault.service.js';
 
 // One Nest module per bounded context (domain.md §1). Modules talk through exported services
 // and domain events; repositories stay private to their module.
@@ -77,7 +84,30 @@ export class NotificationsModule {}
 export class ApprovalsModule {}
 
 @Module({
-  imports: [TenancyModule, AuditModule, PolicyModule, NotificationsModule],
+  imports: [TenancyModule, AuditModule],
+  controllers: [InventoryController],
+  providers: [InventoryRepository, InventoryService],
+  exports: [InventoryService],
+})
+export class InventoryModule {}
+
+@Module({
+  imports: [
+    TenancyModule,
+    AuditModule,
+    PolicyModule,
+    ApprovalsModule,
+    ConversationModule,
+    NotificationsModule,
+    InventoryModule,
+  ],
+  providers: [TaskRepository, ToolPipeline, ContextBuilder, AgentRuntime, ChatHandler],
+  exports: [AgentRuntime, TaskRepository, ChatHandler],
+})
+export class AgentModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule, PolicyModule, NotificationsModule, AgentModule],
   controllers: [OnboardingController],
   providers: [OnboardingRepository, OnboardingService],
   exports: [OnboardingService],
@@ -88,24 +118,11 @@ export class OnboardingModule {}
   imports: [
     TenancyModule,
     AuditModule,
-    PolicyModule,
-    ApprovalsModule,
-    ConversationModule,
-    NotificationsModule,
-  ],
-  providers: [TaskRepository, ToolPipeline, ContextBuilder, AgentRuntime, ChatHandler],
-  exports: [AgentRuntime, TaskRepository, ChatHandler],
-})
-export class AgentModule {}
-
-@Module({
-  imports: [
-    TenancyModule,
-    AuditModule,
     AgentModule,
     ApprovalsModule,
     OnboardingModule,
     ConversationModule,
+    NotificationsModule,
   ],
   controllers: [CallsController],
   providers: [CallsRepository, CallsService, BrainHandler],
@@ -122,10 +139,17 @@ export class EscalationModule {}
 @Module({
   imports: [TenancyModule, AuditModule, AgentModule],
   controllers: [AutonomyController],
-  providers: [AutonomyService],
-  exports: [AutonomyService],
+  providers: [AutonomyService, RoutinesService, InboxWatcher],
+  exports: [AutonomyService, RoutinesService, InboxWatcher],
 })
 export class AutonomyModule {}
+
+@Module({
+  imports: [TenancyModule, AuditModule],
+  controllers: [VaultController],
+  providers: [VaultService],
+})
+export class VaultModule {}
 
 @Module({
   imports: [TenancyModule, AuditModule, ConversationModule],
@@ -141,9 +165,11 @@ export const FEATURE_MODULES = [
   NotificationsModule,
   ApprovalsModule,
   OnboardingModule,
+  InventoryModule,
   AgentModule,
   CallsModule,
   EscalationModule,
   AutonomyModule,
+  VaultModule,
   AccountModule,
 ];

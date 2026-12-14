@@ -7,7 +7,14 @@ import {
 } from '@friday/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { Check, Phone } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
+import { PageHeader } from '../../components/page';
 import { api } from '../../lib/api';
 import { useCall } from '../../lib/call';
 import { useMe } from '../_app';
@@ -39,38 +46,46 @@ function FirstDay() {
   });
 
   const p = progress.data;
-  if (!p) return <p className="text-muted">Loading…</p>;
+  if (!p) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const nextId = p.next[0];
   const question = nextId ? questionById(nextId) : undefined;
   const chapter = CHAPTERS.find((c) => c.id === question?.chapter);
 
   return (
     <section className="mx-auto max-w-2xl">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold">Friday's First Day</h1>
-        <p className="text-muted">
-          Teach Friday about you and the business. Short, a little silly, and you can stop any time.
-        </p>
-      </header>
+      <PageHeader
+        title="Friday's First Day"
+        description="Teach Friday about you and the business. A few quick cards; stop whenever you like."
+      />
 
       <TrustMeter percent={p.trustPercent} />
 
-      <ol className="my-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <ol className="-mx-4 my-5 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {p.chapters.map((c) => {
           const meta = CHAPTERS.find((x) => x.id === c.id);
+          const current = c.id === chapter?.id;
           return (
             <li
               key={c.id}
               title={c.done ? meta?.badge[lang] : undefined}
-              className={`rounded-xl border px-3 py-2 text-xs ${c.done ? 'border-good/50 bg-good/10' : c.id === chapter?.id ? 'border-brand' : 'border-line'}`}
+              aria-current={current ? 'step' : undefined}
+              className={cn(
+                'flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs',
+                c.done
+                  ? 'border-transparent bg-muted text-muted-foreground'
+                  : current
+                    ? 'border-foreground/25 bg-card font-medium'
+                    : 'text-muted-foreground',
+              )}
             >
-              <div className="font-medium" dir="auto">
-                {c.done ? '🏅 ' : ''}
-                {meta?.title[lang]}
-              </div>
-              <div className="text-muted">
-                {c.answered}/{c.total}
-              </div>
+              {c.done ? (
+                <Check className="size-3.5 text-success" aria-hidden />
+              ) : (
+                <span className="text-xs tabular-nums">
+                  {c.answered}/{c.total}
+                </span>
+              )}
+              <span dir="auto">{meta?.title[lang]}</span>
             </li>
           );
         })}
@@ -91,55 +106,65 @@ function FirstDay() {
           onLang={setLang}
         />
       ) : (
-        <div className="rounded-2xl border border-good/50 bg-good/10 p-6 text-center">
-          <div className="text-4xl">🎉</div>
-          <p className="mt-2 text-lg font-medium">Friday's first day is done.</p>
-          <p className="text-muted">It will still ask the odd question when a task needs it.</p>
+        <div className="animate-rise rounded-xl border bg-card p-8 text-center">
+          <span className="mx-auto mb-4 inline-flex size-10 items-center justify-center rounded-lg bg-success/12 text-success">
+            <Check className="size-5" aria-hidden />
+          </span>
+          <p className="text-lg font-semibold">Friday's first day is done.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            It will still ask the odd question when a task needs it.
+          </p>
         </div>
       )}
 
       {p.proposedRules.length > 0 && (
         <div
-          className="mt-6 rounded-2xl border border-brand bg-card p-5"
+          className="mt-6 animate-rise rounded-xl border bg-card p-5"
           data-testid="proposed-rules"
         >
-          <h2 className="font-semibold">Friday wants to confirm these rules</h2>
-          <p className="mb-3 text-sm text-muted">
+          <h2 className="font-semibold">Confirm what Friday may do</h2>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">
             Nothing changes until you confirm. Answers on a call never switch these on by
             themselves.
           </p>
           <ul className="space-y-2">
             {p.proposedRules.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-paper p-3">
-                <span className="flex-1 text-sm">{r.sentence}</span>
-                <button
-                  type="button"
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm"
+              >
+                <span className="min-w-0 flex-1 basis-56" dir="auto">
+                  {r.sentence}
+                </span>
+                <Button
+                  size="sm"
                   disabled={rule.isPending}
                   onClick={() => rule.mutate({ id: r.id, ok: true })}
-                  className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-brand-ink"
                 >
                   Confirm
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
                   disabled={rule.isPending}
                   onClick={() => rule.mutate({ id: r.id, ok: false })}
-                  className="rounded-lg border border-line px-3 py-1.5 text-sm"
                 >
                   No
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <p className="mt-6 text-center text-sm text-muted">
-        Rather talk?{' '}
-        <button type="button" className="underline" onClick={() => void call.startCall()}>
-          Do the interview on a call
-        </button>
-      </p>
+      <Button
+        variant="ghost"
+        className="mx-auto mt-8 flex text-muted-foreground"
+        onClick={() => void call.startCall()}
+      >
+        <Phone aria-hidden />
+        Rather talk? Do the interview on a call
+      </Button>
     </section>
   );
 }
@@ -154,26 +179,18 @@ function TrustMeter({ percent }: { percent: number }) {
           ? 'Trusted colleague'
           : 'Basically family';
   return (
-    <div>
-      <div className="mb-1 flex justify-between text-sm">
-        <span className="font-medium">Trust meter</span>
-        <span className="text-muted">
-          {label} · {Math.round(percent)}%
+    <div className="rounded-xl border bg-card p-4">
+      <div className="mb-3 flex items-baseline justify-between text-sm">
+        <span className="font-medium">Trust</span>
+        <span className="text-muted-foreground">
+          {label}, <span className="tabular-nums">{Math.round(percent)}%</span>
         </span>
       </div>
-      <div
-        className="h-3 overflow-hidden rounded-full bg-line"
-        role="progressbar"
-        aria-valuenow={Math.round(percent)}
-        aria-valuemin={0}
-        aria-valuemax={100}
+      <Progress
+        value={Math.max(2, percent)}
         aria-label="Trust meter"
-      >
-        <div
-          className="h-full rounded-full bg-brand transition-all duration-700"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+        className="[&>[data-slot=progress-indicator]]:bg-brand"
+      />
     </div>
   );
 }
@@ -215,23 +232,25 @@ function QuestionCard(props: {
   return (
     <article
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="rounded-3xl border border-line bg-card p-6 shadow-sm"
+      className="animate-rise rounded-xl border bg-card p-6 md:p-8"
       data-testid="question"
       data-question={q.id}
     >
-      <div className="mb-3 flex items-center justify-between text-xs text-muted">
-        <span>{props.chapterTitle}</span>
-        <button
-          type="button"
-          className="rounded-full border border-line px-2 py-0.5"
+      <div className="mb-4 flex items-center justify-between">
+        <Badge variant="secondary">{props.chapterTitle}</Badge>
+        <Button
+          variant="outline"
+          size="xs"
           onClick={() => props.onLang(lang === 'en' ? 'ar' : 'en')}
         >
           {lang === 'en' ? 'عربي' : 'English'}
-        </button>
+        </Button>
       </div>
-      <h2 className="text-xl leading-snug font-semibold">{copyFor(q, lang, props.humor)}</h2>
+      <h2 className="text-xl leading-snug font-semibold tracking-tight text-balance">
+        {copyFor(q, lang, props.humor)}
+      </h2>
 
-      <div className="mt-5">
+      <div className="mt-6">
         {q.options ? (
           <div
             className={`grid gap-2 ${q.options.length === 2 ? 'grid-cols-2' : 'sm:grid-cols-2'}`}
@@ -242,7 +261,7 @@ function QuestionCard(props: {
                 type="button"
                 disabled={props.busy}
                 onClick={() => submit(o.value)}
-                className="rounded-2xl border border-line bg-paper px-4 py-3 text-start font-medium transition hover:-translate-y-0.5 hover:border-brand disabled:opacity-50"
+                className="rounded-lg border bg-background px-4 py-3 text-start text-sm font-medium transition-colors hover:border-foreground/25 hover:bg-muted disabled:opacity-50"
               >
                 {o.label[lang]}
               </button>
@@ -250,8 +269,8 @@ function QuestionCard(props: {
           </div>
         ) : slider ? (
           <div>
-            <div className="mb-2 text-center text-3xl font-semibold tabular-nums">
-              {num.toLocaleString()} <span className="text-base text-muted">{unit}</span>
+            <div className="mb-3 text-center text-4xl font-semibold tracking-tight tabular-nums">
+              {num.toLocaleString()} <span className="text-base text-muted-foreground">{unit}</span>
             </div>
             <input
               type="range"
@@ -264,20 +283,20 @@ function QuestionCard(props: {
                 setNum(Number(e.target.value));
                 setInvalid(null);
               }}
-              className="w-full accent-[var(--color-brand)]"
+              className="w-full accent-[var(--brand)]"
             />
-            <button
-              type="button"
+            <Button
+              size="lg"
               disabled={props.busy}
               onClick={() => submit(num)}
-              className="mt-4 w-full rounded-xl bg-brand py-2.5 font-medium text-brand-ink disabled:opacity-50"
+              className="mt-5 w-full"
             >
               {lang === 'ar' ? 'تمام' : "That's it"}
-            </button>
+            </Button>
           </div>
         ) : (
           <form onSubmit={onText} className="flex gap-2">
-            <input
+            <Input
               aria-label={copyFor(q, lang, 'off')}
               value={text}
               onChange={(e) => {
@@ -285,30 +304,26 @@ function QuestionCard(props: {
                 setInvalid(null);
               }}
               dir="auto"
-              className="flex-1 rounded-xl border border-line bg-paper px-3 py-2.5 outline-none focus:border-brand"
+              className="h-9 flex-1"
             />
-            <button
-              type="submit"
-              disabled={props.busy || !text.trim()}
-              className="rounded-xl bg-brand px-4 font-medium text-brand-ink disabled:opacity-50"
-            >
+            <Button type="submit" size="lg" disabled={props.busy || !text.trim()}>
               {lang === 'ar' ? 'جاوب' : 'Answer'}
-            </button>
+            </Button>
           </form>
         )}
       </div>
 
       {(invalid ?? props.error) && (
-        <p className="mt-3 text-sm text-bad">{invalid ?? props.error}</p>
+        <p className="mt-3 text-sm text-destructive">{invalid ?? props.error}</p>
       )}
-      <button
-        type="button"
+      <Button
+        variant="link"
         disabled={props.busy}
         onClick={props.onSkip}
-        className="mt-4 text-sm text-muted underline"
+        className="mt-4 px-0 text-muted-foreground"
       >
         {lang === 'ar' ? 'بعدين' : 'Ask me later'}
-      </button>
+      </Button>
     </article>
   );
 }

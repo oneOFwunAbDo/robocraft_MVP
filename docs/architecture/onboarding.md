@@ -42,8 +42,8 @@ Chapter 1 is required before Friday does any autonomous work. The rest are optio
 > **Friday:** Noted. Toning it down to "mildly amusing coworker." What should I call you?
 > **Owner:** Ahmad.
 > **Friday:** Nice to meet you, Ahmad. In one sentence, what does your business do?
-> **Owner:** We run a bakery in Amman, two branches.
-> **Friday:** A bakery. I'm already more motivated. Chapter one done, trust meter at 15%. Keep going, or save the rest for later?
+> **Owner:** We sell and repair phones in Amman, two branches.
+> **Friday:** Phones and repairs, two branches. Got it. Chapter one done, trust meter at 15%. Keep going, or save the rest for later?
 
 ---
 
@@ -65,7 +65,7 @@ flowchart LR
 - **The LLM runs the conversation; the question bank steers it.** The context builder adds an "interview brief" to the prompt: the current chapter, the next 2–3 unfilled slots, the humor level, and the format to use. The model phrases the question naturally and handles tangents.
 - **Answers are recorded through tools**, never parsed out of free text afterwards:
   - `profile.record({slot, value, confidence})`: an internal tool with no external effect (it only writes Friday's own notes about the tenant), so it always runs as `AUTO` and is audited.
-  - `profile.confirm({slots})`: Friday reads back what it understood ("So: bakery, two branches, Amman, JOD. Right?").
+  - `profile.confirm({slots})`: Friday reads back what it understood ("So: phone sales and repairs, two branches, Amman, JOD. Right?").
   - `policy.proposeRule({tier, mode, limit})`: creates a **proposed** rule only. See §5.
   - `onboarding.skip({question | chapter, until?})` and `onboarding.pause()`.
 - **Prompt caching:** profile updates are applied to the cached tenant profile at the end of a chapter, not after every answer, so the cache isn't invalidated on every turn.
@@ -102,7 +102,7 @@ If the owner skips the game or pauses it, Friday doesn't nag. It fits the remain
 
 | Trigger | What Friday does | Limit |
 |---|---|---|
-| **Just-in-time** | A task needs a missing slot. "I'm about to reorder flour, but I don't know your spending limit. Quick one: how much can I spend without asking?" | Always allowed: the answer unblocks real work |
+| **Just-in-time** | A task needs a missing slot. "I'm about to reorder screen protectors, but I don't know your spending limit. Quick one: how much can I spend without asking?" | Always allowed: the answer unblocks real work |
 | **After a win** | Right after a completed task or a good report. "Order placed. While you're smiling, one quick question?" | 1 per day |
 | **Daily 3** | An optional card in the app: three quick this-or-that questions, about 30 seconds | Shown at most once a day; hidden after 3 ignores |
 | **Call tail** | At the end of a call the owner started, if it was short and calm. "Got 60 seconds for two questions?" | Only if the owner said yes before |

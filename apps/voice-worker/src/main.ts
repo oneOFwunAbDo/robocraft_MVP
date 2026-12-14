@@ -1,0 +1,84 @@
+import { fileURLToPath } from 'node:url';
+import {
+  cli,
+  defineAgent,
+  inference,
+  type JobContext,
+  ServerOptions,
+  voice,
+} from '@livekit/agents';
+import { BrainBridge } from './brain.js';
+import { BrainLLM } from './brain-llm.js';
+
+/**
+ * Friday's voice worker (ADR-0003): joins each call's LiveKit room, hears the person through
+ * Deepgram and speaks through Cartesia (both via LiveKit Inference), and leaves every decision to
+ * core over the brain protocol.
+ */
+
+const CORE_URL = process.env.FRIDAY_CORE_URL ?? 'http://localhost:3000';
+const AGENT_NAME = process.env.FRIDAY_AGENT_NAME ?? 'friday';
+const STT_MODEL = process.env.FRIDAY_STT_MODEL ?? 'deepgram/nova-3';
+const TTS_MODEL = process.env.FRIDAY_TTS_MODEL ?? 'cartesia/sonic-3.5';
+/** Cartesia "Jacqueline": a calm, clear voice that also speaks Arabic. */
+const TTS_VOICE = process.env.FRIDAY_TTS_VOICE ?? '9626c31c-bec5-4cca-baa8-f8ba9e84c8bc';
+
+interface CallMetadata {
+  callSessionId?: string;
+  lang?: string;
+}
+
+export default defineAgent({
+  entry: async (ctx: JobContext) => {
+    const token = process.env.BRAIN_SERVICE_TOKEN;
+    if (!token) throw new Error('Set BRAIN_SERVICE_TOKEN (the same value as in core)');
+    const meta = JSON.parse(ctx.job.metadata || '{}') as CallMetadata;
+    if (!meta.callSessionId) throw new Error('Dispatched without a callSessionId');
+    const lang = meta.lang === 'ar' ? 'ar' : 'en';
+
+    await ctx.connect();
+    const brain = new BrainBridge(CORE_URL, token, meta.callSessionId, lang, {
+      onHangup: () => ctx.shutdown('friday hung up'),
+      onError: (message) => console.warn(`[brain] ${message}`),
+    });
+    ctx.addShutdownCallback(async () => brain.close());
+
+    const session = new voice.AgentSession({
+      stt: new inference.STT({ model: STT_MODEL, language: lang }),
+      tts: new inference.TTS({ model: TTS_MODEL, voice: TTS_VOICE, language: lang }),
+      llm: new BrainLLM(brain),
+    });
+    const started = Date.now();
+    const log = (msg: string) =>
+      console.log(
+        `[call ${meta.callSessionId?.slice(0, 8)} +${((Date.now() - started) / 1000).toFixed(1)}s] ${msg}`,
+      );
+    session.on(voice.AgentSessionEventTypes.AgentStateChanged, (e) => log(`agent ${e.newState}`));
+    session.on(voice.AgentSessionEventTypes.Error, (e) => log(`error: ${String(e.error)}`));
+    session.on(voice.AgentSessionEventTypes.Close, (e) => log(`closed: ${e.reason}`));
+    await session.start({
+      agent: new voice.Agent({ instructions: 'Replies come from Friday core.' }),
+      room: ctx.room,
+    });
+    await brain.ready;
+    log('brain ready, greeting');
+    session.say(ReadableStream.from(brain.greeting()));
+  },
+});
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (!process.env.LIVEKIT_URL || !process.env.BRAIN_SERVICE_TOKEN) {
+    // Optional piece: without LiveKit, calls use the browser's own speech.
+    console.log('Voice worker off: set LIVEKIT_* and BRAIN_SERVICE_TOKEN to run calls on LiveKit.');
+  } else {
+    cli.runApp(
+      new ServerOptions({
+        agent: fileURLToPath(import.meta.url),
+        agentName: AGENT_NAME,
+        // One warm process is plenty for a business; loading can be slow on network drives.
+        numIdleProcesses: 1,
+        initializeProcessTimeout: 60_000,
+      }),
+    );
+  }
+}

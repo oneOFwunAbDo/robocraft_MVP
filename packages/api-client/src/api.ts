@@ -1,11 +1,27 @@
 import type {
   ApprovalDto,
   CallJoinDto,
+  InventoryDto,
   MeDto,
   MessageDto,
   OnboardingProgressDto,
+  PurchaseOrderDto,
   RegisterDeviceBody,
+  StockItemDto,
+  StockItemInput,
+  StockItemPatch,
+  VaultEntryDto,
+  VaultEntryInput,
 } from '@friday/contracts';
+
+/** Work Friday does on a schedule the owner asked for. */
+export interface RoutineDto {
+  readonly id: string;
+  readonly title: string;
+  readonly instruction: string;
+  readonly when: string;
+  readonly lastRunAt: string | null;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -90,11 +106,30 @@ export function createApi(options: ApiOptions) {
     review: () => call<{ queued: boolean }>('POST', '/autonomy/review', {}),
     dailyReview: (enabled: boolean, hour: number) =>
       call<void>('POST', '/autonomy/daily-review', { enabled, hour }),
+    routines: () => call<RoutineDto[]>('GET', '/autonomy/routines'),
+    inboxWatch: () => call<{ everyMinutes: number | null }>('GET', '/autonomy/inbox-watch'),
+    setInboxWatch: (everyMinutes: number) =>
+      call<{ everyMinutes: number | null }>('POST', '/autonomy/inbox-watch', { everyMinutes }),
+    checkInbox: () => call<{ new: number }>('POST', '/autonomy/inbox-watch/check'),
+    removeRoutine: (id: string) => call<void>('DELETE', `/autonomy/routines/${id}`),
+    vault: () => call<VaultEntryDto[]>('GET', '/vault'),
+    addToVault: (entry: VaultEntryInput) => call<VaultEntryDto>('POST', '/vault', entry),
+    removeFromVault: (id: string) => call<void>('DELETE', `/vault/${id}`),
     startCall: () => call<CallJoinDto>('POST', '/calls'),
     answerCall: (id: string) => call<CallJoinDto>('POST', `/calls/${id}/answer`),
     declineCall: (id: string) => call<void>('POST', `/calls/${id}/decline`),
     endCall: (id: string) => call<void>('POST', `/calls/${id}/end`),
     audit: () => call<AuditEntryDto[]>('GET', '/audit'),
+    inventory: () => call<InventoryDto>('GET', '/inventory'),
+    saveItems: (items: StockItemInput[]) =>
+      call<StockItemDto[]>('POST', '/inventory/items', { items }),
+    patchItem: (id: string, patch: StockItemPatch) =>
+      call<void>('PATCH', `/inventory/items/${id}`, patch),
+    removeItem: (id: string) => call<void>('DELETE', `/inventory/items/${id}`),
+    orderItem: (sku: string, qty: number) =>
+      call<PurchaseOrderDto>('POST', '/inventory/orders', { sku, qty }),
+    receiveOrder: (id: string) => call<PurchaseOrderDto>('POST', `/inventory/orders/${id}/receive`),
+    cancelOrder: (id: string) => call<void>('POST', `/inventory/orders/${id}/cancel`),
   };
 }
 export type FridayApi = ReturnType<typeof createApi>;

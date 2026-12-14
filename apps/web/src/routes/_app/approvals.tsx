@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { PenLine } from 'lucide-react';
 import { useState } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ApprovalCard } from '../../components/ApprovalCard';
+import { EmptyState, PageHeader } from '../../components/page';
 import { api } from '../../lib/api';
 
 export const Route = createFileRoute('/_app/approvals')({ component: Approvals });
@@ -23,28 +26,24 @@ function Approvals() {
   const error = decide.error ?? confirm.error;
 
   return (
-    <section>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Approvals</h1>
-        <div className="flex rounded-lg border border-line p-0.5 text-sm">
-          {(['open', 'all'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setShow(s)}
-              className={`rounded-md px-3 py-1 ${show === s ? 'bg-card shadow-sm' : 'text-muted'}`}
-            >
-              {s === 'open' ? 'Waiting' : 'History'}
-            </button>
-          ))}
-        </div>
-      </div>
-      {error && <p className="mb-3 text-sm text-bad">{error.message}</p>}
+    <section className="mx-auto max-w-3xl">
+      <PageHeader
+        title="Approvals"
+        description="What Friday wants to do that needs your yes. It asks here first, then sends a notification, then calls."
+      >
+        <Tabs value={show} onValueChange={(v) => setShow(v as 'open' | 'all')}>
+          <TabsList aria-label="Show">
+            <TabsTrigger value="open">Waiting</TabsTrigger>
+            <TabsTrigger value="all">History</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </PageHeader>
+      {error && <p className="mb-3 text-sm text-destructive">{error.message}</p>}
       <div className="space-y-3">
         {list.data?.length === 0 && (
-          <p className="mt-16 text-center text-muted">
-            Nothing needs you right now. Friday will ask here, then push, then call.
-          </p>
+          <EmptyState icon={<PenLine />} title="Nothing needs you right now">
+            {show === 'open' ? 'When something does, it shows up here.' : 'No decisions yet.'}
+          </EmptyState>
         )}
         {list.data?.map((a) => (
           <ApprovalCard

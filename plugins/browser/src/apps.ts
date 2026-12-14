@@ -1,0 +1,276 @@
+import type { BrowserPort, PageTarget } from '@friday/adapter-kit';
+
+/**
+ * WhatsApp Web and webmail, driven through any BrowserPort. Sites change their markup, so every
+ * step lists a few selectors and fails with a message the agent can act on (it can fall back to
+ * the plain browser tools).
+ */
+
+const css = (...selectors: string[]): PageTarget => ({ selector: selectors.join(', ') });
+
+export const WA = {
+  url: 'https://web.whatsapp.com/',
+  chats: css('#pane-side', '[aria-label="Chat list"]', '[data-testid="chat-list"]'),
+  qr: css('canvas[aria-label*="QR" i]', '[data-ref] canvas', 'div[data-ref]'),
+  compose: css(
+    'footer div[contenteditable="true"]',
+    'div[contenteditable="true"][aria-label^="Type a message"]',
+    'div[contenteditable="true"][data-tab="10"]',
+  ),
+  send: css(
+    'button[aria-label="Send"]',
+    'span[data-icon="send"]',
+    'span[data-icon="wds-ic-send-filled"]',
+    'div[role="button"][aria-label="Send"]',
+  ),
+  attach: css(
+    'button[aria-label="Attach"]',
+    'div[aria-label="Attach"]',
+    'span[data-icon="plus"]',
+    'span[data-icon="plus-rounded"]',
+    'button[title="Attach"]',
+  ),
+  search: css(
+    'div[contenteditable="true"][aria-label*="Search" i]',
+    'input[aria-label*="Search" i]',
+    'div[contenteditable="true"][data-tab="3"]',
+  ),
+  invalid: { text: 'Phone number shared via url is invalid' } as PageTarget,
+  rows: '#main [role="row"]',
+};
+
+export type WhatsAppState = 'ready' | 'needs-login' | 'loading';
+
+export async function whatsappState(browser: BrowserPort): Promise<WhatsAppState> {
+  const page = await browser.snapshot();
+  if (!page.url.startsWith(WA.url)) await browser.open(WA.url);
+  if (await browser.waitFor(WA.chats, 20_000)) return 'ready';
+  if (await browser.exists(WA.qr)) return 'needs-login';
+  const text = (await browser.snapshot()).text.toLowerCase();
+  if (/scan|link with phone|log in|steps to log in/.test(text)) return 'needs-login';
+  return 'loading';
+}
+
+export const LOGIN_HELP =
+  'WhatsApp is not linked yet. Ask the owner to open WhatsApp on their phone, go to Settings, Linked devices, Link a device, and scan the code shown in the Friday browser window on their computer. Then try again.';
+
+/** Opens the chat with a phone number (digits, with country code) or a saved contact's name. */
+export async function openChat(browser: BrowserPort, to: string): Promise<void> {
+  const digits = to.replace(/[^\d]/g, '');
+  if (digits.length >= 8 && /^[+\d\s()-]+$/.test(to.trim())) {
+    await browser.open(`${WA.url}send?phone=${digits}`);
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      if (await browser.exists(WA.compose)) return;
+      if (await browser.exists(WA.invalid))
+        throw new Error(`${to} is not on WhatsApp, or the number is wrong`);
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    throw new Error(`WhatsApp didn't open a chat with ${to}`);
+  }
+  if (!(await browser.waitFor(WA.search, 10_000)))
+    throw new Error("Couldn't find WhatsApp's search box");
+  await browser.type(WA.search, to, { clear: true });
+  const name = to.replace(/"/g, '');
+  const match = css(`#pane-side span[title="${name}"]`, `#pane-side span[title*="${name}" i]`);
+  if (!(await browser.waitFor(match, 8000)))
+    throw new Error(`No WhatsApp chat or contact called "${to}". Ask for their number.`);
+  await browser.click(match);
+  if (!(await browser.waitFor(WA.compose, 10_000)))
+    throw new Error(`Opened ${to}, but the message box didn't appear`);
+}
+
+export async function sendText(browser: BrowserPort, text: string): Promise<void> {
+  // Line breaks would send early in WhatsApp; keep them as spaces.
+  await browser.type(WA.compose, text.replace(/\s*\n+\s*/g, ' '), { clear: true });
+  if (await browser.exists(WA.send)) await browser.click(WA.send);
+  else await browser.press('Enter');
+}
+
+export async function sendFile(browser: BrowserPort, filePath: string): Promise<void> {
+  if (!(await browser.exists(WA.attach))) throw new Error("Couldn't find WhatsApp's attach button");
+  await browser.click(WA.attach);
+  await browser.upload({ text: 'Document' }, filePath);
+  if (!(await browser.waitFor(WA.send, 20_000)))
+    throw new Error('The file was attached, but the send button never appeared');
+  await browser.click(WA.send);
+}
+
+/** The latest messages in the open chat, oldest first. */
+export function lastMessages(browser: BrowserPort, limit: number): Promise<string[]> {
+  return browser.texts({ selector: WA.rows }, limit);
+}
+
+// ── webmail ───────────────────────────────────────────────────────────────
+
+export type Webmail = 'gmail' | 'outlook' | 'outlook-work';
+
+export interface Email {
+  readonly to: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly cc?: string | undefined;
+}
+
+const q = encodeURIComponent;
+
+export function composeUrl(provider: Webmail, e: Email): string {
+  if (provider === 'gmail')
+    return `https://mail.google.com/mail/?view=cm&fs=1&to=${q(e.to)}&su=${q(e.subject)}&body=${q(e.body)}${e.cc ? `&cc=${q(e.cc)}` : ''}`;
+  const host = provider === 'outlook' ? 'outlook.live.com' : 'outlook.office.com';
+  return `https://${host}/mail/deeplink/compose?to=${q(e.to)}&subject=${q(e.subject)}&body=${q(e.body)}${e.cc ? `&cc=${q(e.cc)}` : ''}`;
+}
+
+const SEND: Record<Webmail, PageTarget> = {
+  gmail: css('div[role="button"][aria-label^="Send"]', 'div[role="button"][data-tooltip^="Send"]'),
+  outlook: css('button[aria-label="Send"]', 'button[title^="Send"]'),
+  'outlook-work': css('button[aria-label="Send"]', 'button[title^="Send"]'),
+};
+
+const LOGIN = /accounts\.google\.com|login\.live\.com|login\.microsoftonline\.com|signin/i;
+
+export async function sendEmail(browser: BrowserPort, provider: Webmail, e: Email): Promise<void> {
+  const page = await browser.open(composeUrl(provider, e));
+  if (LOGIN.test(page.url))
+    throw new Error(
+      `Not signed in to ${provider === 'gmail' ? 'Gmail' : 'Outlook'} in the Friday browser. Ask the owner to sign in once in the Friday browser window on their computer, then try again.`,
+    );
+  if (!(await browser.waitFor(SEND[provider], 30_000))) {
+    const now = await browser.snapshot();
+    if (LOGIN.test(now.url))
+      throw new Error(
+        'Not signed in to webmail in the Friday browser. Ask the owner to sign in once.',
+      );
+    throw new Error("The compose window opened, but its Send button wasn't found");
+  }
+  await browser.click(SEND[provider]);
+}
+
+/** Chats with unread messages, newest first; if none are unread, the most recent chats. */
+export async function whatsappInbox(
+  browser: BrowserPort,
+  limit: number,
+  unreadOnly = false,
+): Promise<string[]> {
+  const rows = '#pane-side [role="row"], #pane-side [role="listitem"]';
+  const unread = await browser.texts(
+    {
+      selector: `#pane-side [role="row"]:has([aria-label*="unread" i]), #pane-side [role="listitem"]:has([aria-label*="unread" i])`,
+    },
+    200,
+  );
+  const list =
+    unread.length > 0 || unreadOnly ? unread : await browser.texts({ selector: rows }, 200);
+  return list.slice(0, limit);
+}
+
+// ── Gmail inbox ────────────────────────────────────────────────────────────
+
+const GMAIL = 'https://mail.google.com/mail/u/0/';
+const GMAIL_ROWS = 'tr.zA';
+
+async function gmailOpen(browser: BrowserPort, hash: string): Promise<void> {
+  const page = await browser.open(`${GMAIL}#${hash}`);
+  if (
+    LOGIN.test(page.url) ||
+    !(await browser.waitFor({ selector: `${GMAIL_ROWS}, td.TC` }, 30_000))
+  ) {
+    const now = await browser.snapshot();
+    if (LOGIN.test(now.url) || !now.url.startsWith(GMAIL))
+      throw new Error(
+        'Not signed in to Gmail in the Friday browser. Ask the owner to sign in once in the Friday browser window on their computer, then try again.',
+      );
+  }
+}
+
+/** Inbox rows (sender, subject, snippet, time), newest first. `query` uses Gmail search syntax. */
+export async function gmailList(
+  browser: BrowserPort,
+  query: string | undefined,
+  limit: number,
+): Promise<{ unread: boolean; text: string }[]> {
+  await gmailOpen(browser, query ? `search/${encodeURIComponent(query)}` : 'inbox');
+  const all = await browser.texts({ selector: GMAIL_ROWS }, 500);
+  const unread = new Set(await browser.texts({ selector: 'tr.zA.zE' }, 500));
+  return all.slice(0, limit).map((text) => ({ unread: unread.has(text), text }));
+}
+
+/** Opens the newest email matching the search and returns its text. */
+export async function gmailRead(
+  browser: BrowserPort,
+  query: string,
+): Promise<{ subject: string; text: string }> {
+  await gmailOpen(browser, `search/${encodeURIComponent(query)}`);
+  if (!(await browser.exists({ selector: GMAIL_ROWS })))
+    throw new Error(`No email matches "${query}"`);
+  await browser.click({ selector: `${GMAIL_ROWS} >> nth=0` });
+  if (!(await browser.waitFor({ selector: 'h2.hP' }, 15_000)))
+    throw new Error("The email opened, but its text wasn't found");
+  const [subject = ''] = await browser.texts({ selector: 'h2.hP' }, 1);
+  const bodies = await browser.texts({ selector: 'div.adn' }, 3);
+  return { subject, text: bodies.join('\n---\n').slice(0, 8000) };
+}
+
+// ── Discord ────────────────────────────────────────────────────────────────
+
+export const DISCORD = {
+  url: 'https://discord.com/channels/@me',
+  ready: css('nav[aria-label*="Servers" i]', '[data-list-id="guildsnav"]'),
+  compose: css(
+    'div[role="textbox"][data-slate-editor="true"]',
+    'div[role="textbox"][contenteditable="true"]',
+  ),
+  switcher: css('input[aria-label="Quick switcher"]', 'div[role="dialog"] input'),
+  messages: 'li[id^="chat-messages-"]',
+};
+
+export const DISCORD_LOGIN_HELP =
+  "Discord isn't signed in. Ask the owner to sign in once in the Friday browser window on their computer, then try again.";
+
+export async function discordReady(browser: BrowserPort): Promise<boolean> {
+  const page = await browser.snapshot();
+  if (!page.url.startsWith('https://discord.com/channels')) await browser.open(DISCORD.url);
+  if (await browser.waitFor(DISCORD.ready, 25_000)) return true;
+  return false;
+}
+
+/**
+ * Servers and direct messages with mentions waiting, from the server list: Discord labels each
+ * icon "2 mentions, Name". Plain unread channels without a mention are left out on purpose.
+ */
+export async function discordInbox(browser: BrowserPort, limit: number): Promise<string[]> {
+  const labels = await browser.texts(
+    { selector: 'nav [data-list-item-id^="guildsnav___"]' },
+    200,
+    'aria-label',
+  );
+  return labels.filter((l) => /\b\d+ mentions?\b/i.test(l)).slice(0, limit);
+}
+
+/** Opens a channel or DM: a discord.com/channels/… link, or a name for the quick switcher. */
+export async function discordOpen(browser: BrowserPort, where: string): Promise<void> {
+  if (/^https:\/\/(ptb\.|canary\.)?discord\.com\/channels\//.test(where.trim())) {
+    await browser.open(where.trim());
+  } else {
+    await browser.press('Control+k');
+    if (!(await browser.waitFor(DISCORD.switcher, 8000)))
+      throw new Error("Couldn't open Discord's quick switcher");
+    await browser.type(DISCORD.switcher, where, { clear: true });
+    await new Promise((r) => setTimeout(r, 1200));
+    await browser.press('Enter');
+  }
+  if (!(await browser.waitFor(DISCORD.compose, 15_000)))
+    throw new Error(
+      `Couldn't open "${where}" on Discord. Use the exact channel or friend name, or paste the channel link.`,
+    );
+}
+
+export async function discordSend(browser: BrowserPort, text: string): Promise<void> {
+  // Shift+Enter would be needed for new lines; keep it one paragraph.
+  await browser.type(DISCORD.compose, text.replace(/\s*\n+\s*/g, ' '), { clear: true });
+  await browser.press('Enter');
+}
+
+export function discordMessages(browser: BrowserPort, limit: number): Promise<string[]> {
+  return browser.texts({ selector: DISCORD.messages }, limit);
+}

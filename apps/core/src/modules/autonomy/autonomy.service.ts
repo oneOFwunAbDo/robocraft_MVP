@@ -8,7 +8,11 @@ import { TenancyService } from '../tenancy/tenancy.service.js';
 
 export const REVIEW_QUEUE = 'autonomy.review';
 
-export const DAILY_REVIEW_GOAL = `Daily business review. Check stock levels for anything running low. For each low item, get a quote and order what is needed to get back to a healthy level. You may place orders: the system asks the owner when an order needs approval. Finish with a short report for the owner: what you checked, what you ordered or asked approval for, and anything else they should know.`;
+export const DAILY_REVIEW_GOAL = `Daily business review. Look at what needs attention today, using what is connected:
+- Stock: check the stock list for anything running low. For each low item, get a quote and order what is needed to get back to its target level. You may place orders: the system asks the owner when an order needs approval. If the stock list is empty, order nothing; the business may not keep stock, so just mention once that you can track it if they want.
+- Weather: if you know the business's city, check the forecast for the next few days. It can change demand and deliveries, so adjust quantities when it matters and say why.
+- Messages: if WhatsApp or email is connected, check for unread messages from customers, suppliers or staff that need the owner, and sum them up. Don't reply to anyone unless the owner asked you to.
+Finish with a short report for the owner: what you checked, what you did or asked approval for, and anything they should know or decide.`;
 
 /** Autonomy sources (domain.md §4): schedules and on-demand runs, each a background task. */
 @Injectable()

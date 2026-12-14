@@ -1,12 +1,12 @@
 import type { LlmEvent, LlmRequest } from '@friday/adapter-kit';
-import type { ApprovalDto, CallJoinDto, MeDto, MessageDto } from '@friday/contracts';
+import type { ApprovalDto, CallJoinDto, InventoryDto, MeDto, MessageDto } from '@friday/contracts';
 import { callTool, say } from '@friday/test-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Client, type Harness, startHarness } from './harness.js';
+import { type Client, type Harness, startHarness, TEST_STOCK } from './harness.js';
 
 /**
  * The MVP demo story, end to end on a real database:
- * the daily check finds flour low → Friday wants to order 640 JOD → it asks → the ladder rings
+ * the daily check finds an item low → Friday wants to order 640 JOD → it asks → the ladder rings
  * the owner → the owner says yes on the call → confirms on screen → the order is placed.
  */
 
@@ -21,18 +21,19 @@ function script(req: LlmRequest): readonly LlmEvent[] {
   if (req.profile === 'background') {
     if (last?.role === 'tool') {
       if (last.toolId === 'inventory.check')
-        return callTool('supplier.quote', { sku: 'flour-25kg', qty: 40 });
+        return callTool('supplier.quote', { sku: 'shipping-boxes', qty: 40 });
       if (last.toolId === 'supplier.quote')
-        return callTool('supplier.placeOrder', { sku: 'flour-25kg', qty: 40 });
-      return say('Flour is low, so I asked the owner to approve an order.');
+        return callTool('supplier.placeOrder', { sku: 'shipping-boxes', qty: 40 });
+      return say('Boxes are low, so I asked the owner to approve an order.');
     }
-    if (last?.role === 'user' && last.text.startsWith('[Update]')) return say('Flour is ordered.');
+    if (last?.role === 'user' && last.text.startsWith('[Update]'))
+      return say('The boxes are ordered.');
     return callTool('inventory.check', {});
   }
   if (req.profile === 'voice') {
     if (last?.role === 'tool') return say('Thanks! Please tap Confirm on your screen.');
     if (last?.role === 'user' && last.text.includes('just answered'))
-      return say('Hi Sami! Flour is low. May I order 40 bags for 640 JOD?');
+      return say('Hi Sami! Boxes are low. May I order 40 packs for 640 JOD?');
     if (last?.role === 'user' && /yes/i.test(last.text))
       return callTool('approvals.decide', { approvalId: state.approvalId, decision: 'approve' });
     return say('Okay.');
@@ -50,8 +51,8 @@ describe('demo story', () => {
     h = await startHarness((req) => script(req));
     token = h.fakes.auth.issue({
       userId: 'user-sami',
-      orgId: 'org-bakery',
-      orgName: 'Sami Bakery',
+      orgId: 'org-sami',
+      orgName: 'Sami Trading',
       name: 'Sami',
     });
   });
@@ -63,9 +64,10 @@ describe('demo story', () => {
   it('provisions the owner on first sign-in', async () => {
     me = await h.http<MeDto>(token, 'GET', '/me');
     expect(me.member.role).toBe('owner');
-    expect(me.tenant.name).toBe('Sami Bakery');
+    expect(me.tenant.name).toBe('Sami Trading');
     expect(me.tenant.currency).toBe('JOD');
     await h.http(token, 'POST', '/me/devices', { platform: 'android', pushToken: 'fcm-sami' });
+    await h.http(token, 'POST', '/inventory/items', { items: TEST_STOCK });
   });
 
   it('chats over the socket with streamed replies', async () => {
@@ -164,7 +166,14 @@ describe('demo story', () => {
       where: { toolId: 'supplier.placeOrder' },
     });
     expect(placed?.state).toBe('Succeeded');
-    expect(placed?.output).toMatchObject({ sku: 'flour-25kg', qty: 40, total: 640 });
+    expect(placed?.output).toMatchObject({ sku: 'shipping-boxes', qty: 40, total: 640 });
+    const stock = await h.http<InventoryDto>(token, 'GET', '/inventory');
+    expect(stock.orders).toHaveLength(1);
+    expect(stock.orders[0]).toMatchObject({ state: 'Placed', supplier: 'Acme Supplies' });
+    expect(stock.items.find((i) => i.sku === 'shipping-boxes')).toMatchObject({
+      onOrder: 40,
+      low: false,
+    });
     const update = h.fakes.llm.requests
       .filter((r) => r.profile === 'background')
       .flatMap((r) => r.messages)

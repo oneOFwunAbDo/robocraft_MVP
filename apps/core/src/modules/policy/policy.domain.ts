@@ -58,12 +58,14 @@ export function decide(
 const MAY: Record<RiskTier, string> = {
   T0_READ: 'look things up',
   T1_REVERSIBLE: 'do small, reversible things (drafts, calendar holds)',
+  T1_MESSAGE: 'send messages and emails for you',
   T2_FINANCIAL: 'spend money',
   T3_LEGAL_IRREVERSIBLE: 'sign, cancel, or send money abroad',
 };
 const BEFORE: Record<RiskTier, string> = {
   T0_READ: 'looks things up',
   T1_REVERSIBLE: 'does small, reversible things (drafts, calendar holds)',
+  T1_MESSAGE: 'sends messages or emails for you',
   T2_FINANCIAL: 'spends money',
   T3_LEGAL_IRREVERSIBLE: 'signs, cancels, or sends money abroad',
 };

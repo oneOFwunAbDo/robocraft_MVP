@@ -17,6 +17,8 @@ import { z } from 'zod';
 import { Ports } from '../../platform/adapters.js';
 import {
   ContextContributors,
+  OwnAddresses,
+  SlotListeners,
   type TaskInfo,
   ToolCatalog,
 } from '../../platform/agent-extensions.js';
@@ -24,6 +26,8 @@ import { Clock } from '../../platform/clock.js';
 import { PrismaService } from '../../platform/prisma.service.js';
 import { RealtimeHub } from '../../platform/realtime-hub.js';
 import { TenantContext } from '../../platform/tenant-context.js';
+import { TaskRepository } from '../agent/task.repository.js';
+import { AGENT_TASK_QUEUE } from '../agent/tool-pipeline.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MemberNotifier } from '../notifications/member-notifier.js';
 import { ruleSentence } from '../policy/policy.domain.js';
@@ -33,6 +37,9 @@ import { humorOf, inQuietHours, nudgeDelayDays, progress, resumed } from './onbo
 import { OnboardingRepository } from './onboarding.repository.js';
 
 export const NUDGE_QUEUE = 'onboarding.nudge';
+export const STOCK_QUESTION = 'tour.stock';
+export const STOCK_SETUP_GOAL =
+  'Set up the stock list. The owner just told you, during the First Day interview, what they keep in stock. Add each item they named with inventory.upsertItems: its name in their words, and a unit if they gave one or it is obvious (kg, bag, box, bunch, piece). Add only what they named. Do not invent quantities, prices, reorder levels or suppliers. Then report in one or two short sentences what you added, and that they can set counts, reorder levels and suppliers on the Stock screen or just tell you.';
 type Channel = 'card' | 'chat' | 'voice';
 
 /**
@@ -56,12 +63,24 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
     private readonly ports: Ports,
     private readonly tools: ToolCatalog,
     private readonly contributors: ContextContributors,
+    private readonly tasks: TaskRepository,
+    private readonly own: OwnAddresses,
+    private readonly slotListeners: SlotListeners,
   ) {}
 
   onModuleInit(): void {
     this.#registerTools();
     this.contributors.register(10, (task) => this.#businessProfile(task));
     this.contributors.register(50, (task) => this.#brief(task));
+    this.own.register(async (tenantId) => {
+      const owner = await this.tenancy.owner(tenantId);
+      const slots = await this.repo.slots(owner?.id ?? null);
+      return slots
+        .filter(
+          (s) => OWN_ADDRESS_SLOTS.includes(s.key) && (!s.memberId || s.memberId === owner?.id),
+        )
+        .map((s) => String(s.value));
+    });
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -138,7 +157,26 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
       }
       await this.audit.record('onboarding.answered', { questionId, channel });
     });
+    if (q.id === STOCK_QUESTION) await this.#setUpStock(memberId, String(parsed.data));
+    await this.slotListeners.changed(q.slot, parsed.data);
     return this.#publish(memberId);
+  }
+
+  /**
+   * The owner listed what they keep in stock: Friday turns it into the stock list in the
+   * background, then tells them in chat. Only what they said, no invented numbers.
+   */
+  async #setUpStock(memberId: string, answer: string): Promise<void> {
+    const queue = await this.ports.optional(QueuePort);
+    if (!queue) return;
+    const task = await this.tasks.create({
+      memberId,
+      threadId: null,
+      origin: 'trigger',
+      profile: 'background',
+      goal: `${STOCK_SETUP_GOAL}\n\nWhat the owner said: "${answer.replaceAll('"', "'")}"`,
+    });
+    await queue.send(AGENT_TASK_QUEUE, { tenantId: this.tenant.tenantId, taskId: task.taskId });
   }
 
   async skip(memberId: string, questionId: string, mode: 'later' | 'never', channel: Channel) {
@@ -208,6 +246,37 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
     this.hub.send(memberId, { type: 'onboarding.updated', progress: await this.dto(memberId) });
     await this.repo.saveProgress(memberId, { ignoredNudges: record.ignoredNudges + 1 });
     await this.#scheduleNudge(memberId, record.ignoredNudges + 1);
+  }
+
+  /**
+   * Whether the member is in their quiet hours right now, and what they said to do about
+   * urgent things then (onboarding "When can I bother you?").
+   */
+  async reachability(memberId: string): Promise<{
+    quiet: boolean;
+    quietHours: string | null;
+    urgent: 'ring' | 'push' | 'wait' | null;
+  }> {
+    const tenant = await this.tenancy.tenant(this.tenant.tenantId);
+    const slots = await this.repo.slots(memberId);
+    const mine = (key: string) =>
+      slots.find((s) => s.key === key && (s.memberId === memberId || s.memberId === null))?.value;
+    const quietHours =
+      typeof mine('member.quietHours') === 'string' ? String(mine('member.quietHours')) : null;
+    const urgent = mine('member.urgentChannel');
+    const local = new Intl.DateTimeFormat('en-GB', {
+      hour: 'numeric',
+      minute: 'numeric',
+      hourCycle: 'h23',
+      timeZone: tenant.timezone,
+    }).formatToParts(this.clock.now());
+    const hour = Number(local.find((x) => x.type === 'hour')?.value ?? 12);
+    const minute = Number(local.find((x) => x.type === 'minute')?.value ?? 0);
+    return {
+      quiet: inQuietHours(quietHours, hour, minute),
+      quietHours,
+      urgent: urgent === 'ring' || urgent === 'push' || urgent === 'wait' ? urgent : null,
+    };
   }
 
   // ── agent integration ────────────────────────────────────────────────────
@@ -290,16 +359,37 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
     );
   }
 
-  /** What Friday knows about the business (memory module, kept here for the MVP). */
+  /**
+   * What the owner told Friday (memory module, kept here for the MVP): the business, then this
+   * person. Missing essentials are called out, so the model asks instead of guessing.
+   */
   async #businessProfile(task: TaskInfo) {
-    const slots = await this.repo.slots(task.memberId);
-    const lines = slots
-      .filter((s) => !s.key.startsWith('policy.'))
-      .map(
-        (s) =>
-          `${labelOf(s.key)}: ${typeof s.value === 'string' ? s.value : JSON.stringify(s.value)}`,
+    // Background work has no one on the other end; it works for the owner.
+    const who = task.memberId ?? (await this.tenancy.owner(task.tenantId))?.id ?? null;
+    const slots = await this.repo.slots(who);
+    const value = (key: string) => slots.find((s) => s.key === key)?.value;
+    const business = slots.filter((s) => !s.key.startsWith('policy.') && !isPersonal(s.key));
+    const lines = business.map((s) => `${labelOf(s.key)}: ${show(s.key, s.value)}`);
+    if (value('business.description') === undefined) {
+      lines.unshift(
+        'You do not know yet what this business does. Do not guess from its name. If it matters for what they ask, ask them first (it is the First Day question boss.business).',
       );
-    return { title: 'What you know about the business and this person', lines };
+    }
+    const personal = who
+      ? slots
+          .filter((s) => isPersonal(s.key) && s.memberId === who)
+          .map((s) => `${labelOf(s.key)}: ${show(s.key, s.value)}`)
+      : [];
+    return {
+      title: 'What the owner told you',
+      lines: [
+        ...lines,
+        ...(personal.length
+          ? [task.memberId ? 'About the person you are talking to:' : 'About the owner:']
+          : []),
+        ...personal,
+      ],
+    };
   }
 
   /** The interview brief (onboarding.md §2): next questions, humor, and how hard to push. */
@@ -380,8 +470,74 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
   }
 }
 
-/** "business.teamSize" → "Business team size". */
+/** Where the owner can be reached themself: messages there are notes to them, not in their name. */
+const OWN_ADDRESS_SLOTS = ['member.whatsapp', 'member.discord', 'tools.email'];
+
+const LABELS: Record<string, string> = {
+  'business.description': 'What the business does',
+  'business.products': 'Main products or services',
+  'business.city': 'City',
+  'business.branches': 'Branches',
+  'business.hours': 'Opening hours',
+  'business.teamSize': 'People working there',
+  'business.painPoints': 'Biggest headache right now',
+  'business.goals': 'Goal for the next three months',
+  'money.suppliers': 'Main suppliers',
+  'money.monthlySpend': 'Monthly spend on supplies',
+  'preferences.supplierPriceIncrease': 'If a supplier raises prices',
+  'tools.where': 'Where they keep track of the business',
+  'tools.email': 'Work email',
+  'tools.webmail': 'Reads email in (pass this as the email service)',
+  'member.whatsapp': 'Their own WhatsApp number',
+  'member.discord': 'Their own Discord (channel or username)',
+  'tools.watch':
+    'How often to check WhatsApp, email and Discord for new messages (minutes, or off)',
+  'tools.watchRules': 'What to do with new messages',
+  'member.name': 'Call them',
+  'member.language': 'Language',
+  'member.humor': 'Humor',
+  'member.quietHours': 'Do not contact them',
+  'member.urgentChannel': 'If something is urgent at night',
+};
+
+const VALUES: Record<string, Record<string, string>> = {
+  'preferences.supplierPriceIncrease': {
+    pay: 'just pay it',
+    haggle: 'haggle first',
+    ask: 'ask the owner',
+    quit: 'look for another supplier',
+  },
+  'member.humor': {
+    off: 'none, strictly business',
+    light: 'a little, warm and plain',
+    full: 'playful, jokes welcome',
+  },
+  'member.language': { en: 'English', ar: 'Arabic' },
+  'member.urgentChannel': {
+    ring: 'call them',
+    push: 'send a notification',
+    wait: 'let them sleep and handle it',
+  },
+  'tools.where': {
+    spreadsheets: 'spreadsheets',
+    whatsapp: 'WhatsApp chats',
+    notebook: 'a notebook',
+    head: 'in their head',
+  },
+};
+
+const isPersonal = (key: string) => key.startsWith('member.');
+
+const show = (key: string, value: unknown) =>
+  typeof value === 'string'
+    ? (VALUES[key]?.[value] ?? value)
+    : typeof value === 'number'
+      ? String(value)
+      : JSON.stringify(value);
+
+/** "business.teamSize" → "Business team size", for slots without a label. */
 const labelOf = (key: string) => {
+  if (LABELS[key]) return LABELS[key];
   const words = key
     .replace(/\./g, ' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')

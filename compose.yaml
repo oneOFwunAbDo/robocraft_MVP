@@ -1,0 +1,21 @@
+# The database for running Friday locally: `docker compose up -d` (or `podman compose up -d`).
+# Matches DATABASE_URL in .env.example.
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: friday
+      POSTGRES_PASSWORD: friday
+      POSTGRES_DB: friday
+    ports:
+      - "54329:5432"
+    volumes:
+      - friday-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U friday -d friday"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  friday-pg:

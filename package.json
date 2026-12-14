@@ -15,7 +15,7 @@
     "depcruise": "depcruise apps packages plugins --config packages/tooling/dependency-cruiser.cjs",
     "check": "pnpm lint && pnpm depcruise && turbo run typecheck test",
     "e2e": "turbo run build --filter=@friday/core... && pnpm --filter @friday/web e2e",
-    "dev": "turbo run dev --filter=@friday/core --filter=@friday/web"
+    "dev": "turbo run dev --filter=@friday/core --filter=@friday/web --filter=@friday/voice-worker"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

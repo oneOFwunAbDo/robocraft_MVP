@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const RiskTier = z.enum([
   'T0_READ',
   'T1_REVERSIBLE',
+  /** Speaking for the owner: WhatsApp messages, emails, voice notes. Can't be unsent. */
+  'T1_MESSAGE',
   'T2_FINANCIAL',
   'T3_LEGAL_IRREVERSIBLE',
 ]);
@@ -21,6 +23,7 @@ export type PolicyRuleState = z.infer<typeof PolicyRuleState>;
 export const DEFAULT_POLICY_MODES: Readonly<Record<RiskTier, PolicyMode>> = Object.freeze({
   T0_READ: 'AUTO',
   T1_REVERSIBLE: 'AUTO_NOTIFY',
+  T1_MESSAGE: 'ALWAYS_ASK',
   T2_FINANCIAL: 'ALWAYS_ASK',
   T3_LEGAL_IRREVERSIBLE: 'ALWAYS_ASK',
 });

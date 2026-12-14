@@ -225,7 +225,7 @@ export class AgentRuntime implements OnApplicationBootstrap {
     signal?: AbortSignal,
   ): Promise<RunResult> {
     const llm = await this.ports.get(LlmPort, task.tenantId);
-    const tools = this.#tools(task);
+    const tools = await this.#available(task);
     const specs = tools.map((t) => this.#spec(t));
     const system = await this.context.system(task);
     let text = '';
@@ -327,6 +327,20 @@ export class AgentRuntime implements OnApplicationBootstrap {
 
   #tools(task: TaskInfo): AnyToolDefinition[] {
     return [...this.ports.registry.tools(), ...this.catalog.for(task)];
+  }
+
+  /** The tools whose required ports are bound for this tenant. */
+  async #available(task: TaskInfo): Promise<AnyToolDefinition[]> {
+    const all = this.#tools(task);
+    const ports = new Map<string, boolean>();
+    for (const tool of all)
+      for (const port of tool.requires ?? [])
+        if (!ports.has(port.id))
+          ports.set(
+            port.id,
+            (await this.ports.optional(port, task.tenantId).catch(() => null)) !== null,
+          );
+    return all.filter((t) => (t.requires ?? []).every((p) => ports.get(p.id)));
   }
 
   #tool(task: TaskInfo, id: string): AnyToolDefinition | undefined {

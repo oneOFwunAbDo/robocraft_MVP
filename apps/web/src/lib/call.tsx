@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { api } from './api';
+import { LiveKitCall } from './livekit-call';
 import { useServerEvents, wsUrl } from './realtime';
 import { getToken } from './session';
 import { canListen, type Listener, listen, Speaker } from './speech';
@@ -32,6 +33,10 @@ export interface CallState {
   /** A spoken "yes" waiting for the on-screen confirm (ADR-0009). */
   readonly confirm: ApprovalDto | null;
   readonly listening: boolean;
+  /** Friday is talking right now (the microphone is paused meanwhile). */
+  readonly speaking: boolean;
+  /** What the person is saying, before it's final. */
+  readonly interim: string;
   readonly note: string | null;
 }
 
@@ -43,6 +48,8 @@ interface CallApi extends CallState {
   say(text: string): void;
   confirmApproval(decision: 'approve' | 'reject'): Promise<void>;
   dismiss(): void;
+  /** Stops Friday mid-sentence so the person can talk. */
+  interrupt(): void;
 }
 
 let lineSeq = 0;
@@ -55,6 +62,8 @@ const idle: CallState = {
   lines: [],
   confirm: null,
   listening: false,
+  speaking: false,
+  interim: '',
   note: null,
 };
 
@@ -64,9 +73,19 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
   const [state, setState] = useState<CallState>(idle);
   const queryClient = useQueryClient();
   const brain = useRef<BrainClient | null>(null);
+  const livekit = useRef<LiveKitCall | null>(null);
   const listener = useRef<Listener | null>(null);
   const speaker = useRef(new Speaker(lang));
   const patch = useCallback((p: Partial<CallState>) => setState((s) => ({ ...s, ...p })), []);
+
+  // Half duplex: the microphone pauses while Friday talks, and resumes when it stops.
+  useEffect(() => {
+    speaker.current.onSpeaking = (speaking) => {
+      if (speaking) listener.current?.pause();
+      else listener.current?.resume();
+      patch({ speaking, ...(speaking ? { interim: '' } : {}) });
+    };
+  }, [patch]);
 
   const teardown = useCallback(() => {
     listener.current?.stop();
@@ -74,12 +93,18 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
     speaker.current.stop();
     brain.current?.close();
     brain.current = null;
+    void livekit.current?.disconnect();
+    livekit.current = null;
   }, []);
 
   useEffect(() => teardown, [teardown]);
 
   const sendTurn = useCallback(
     (text: string) => {
+      if (livekit.current) {
+        void livekit.current.say(text);
+        return;
+      }
       const b = brain.current;
       if (!b?.open) return;
       const turnId = b.turn(text, lang);
@@ -90,6 +115,41 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
 
   const connect = useCallback(
     (join: CallJoinDto) => {
+      if (join.mode === 'livekit' && join.livekit) {
+        const segments = new Map<string, number>();
+        const call = new LiveKitCall({
+          onSegment: ({ id, who, text, final }) => {
+            if (!text.trim()) return;
+            if (who === 'you' && !final) {
+              patch({ interim: text });
+              return;
+            }
+            // A segment keeps its line as it grows; the updater stays pure so React may rerun it.
+            let lineId = segments.get(id);
+            if (lineId === undefined) {
+              lineId = nextId();
+              segments.set(id, lineId);
+            }
+            const line = { id: lineId, who, text, turnId: id };
+            setState((s) => {
+              const lines = s.lines.some((l) => l.id === line.id)
+                ? s.lines.map((l) => (l.id === line.id ? line : l))
+                : [...s.lines, line];
+              return { ...s, lines, ...(who === 'you' ? { interim: '' } : {}) };
+            });
+          },
+          onAgentState: (agent) => patch({ speaking: agent === 'speaking' }),
+          onEnded: () => patch({ listening: false }),
+        });
+        livekit.current = call;
+        call
+          .connect(join.livekit.url, join.livekit.token)
+          .then(() => patch({ phase: 'live', listening: true }))
+          .catch((error: unknown) =>
+            patch({ phase: 'ended', note: `Couldn't join the call: ${String(error)}` }),
+          );
+        return;
+      }
       if (join.mode !== 'browser') {
         patch({ phase: 'live', note: 'This call is on your phone. Answer it in the Friday app.' });
         return;
@@ -122,12 +182,11 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
       void b.ready.then(() => {
         patch({ phase: 'live' });
         listener.current = listen(lang, {
-          onFinal: (text) => sendTurn(text),
-          onSpeechStart: () => {
-            // Barge-in: stop Friday mid-sentence when the person starts talking.
-            speaker.current.stop();
-            b.cancel();
+          onFinal: (text) => {
+            patch({ interim: '' });
+            sendTurn(text);
           },
+          onInterim: (interim) => patch({ interim }),
         });
         patch({ listening: listener.current !== null });
       });
@@ -207,6 +266,10 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
       );
     },
     dismiss: () => setState(idle),
+    interrupt: () => {
+      speaker.current.stop();
+      brain.current?.cancel();
+    },
   };
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
 }

@@ -1,7 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { PageHeader } from '../../components/page';
+import { VaultPanel } from '../../components/VaultPanel';
 import { api } from '../../lib/api';
+import { useMe } from '../_app';
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings });
 
@@ -9,10 +26,15 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 function Settings() {
   const queryClient = useQueryClient();
+  const me = useMe().data;
   const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules });
   const audit = useQuery({ queryKey: ['audit'], queryFn: api.audit });
+  const routines = useQuery({ queryKey: ['routines'], queryFn: api.routines });
+  const stopRoutine = useMutation({
+    mutationFn: api.removeRoutine,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['routines'] }),
+  });
   const [hour, setHour] = useState(9);
-  const [notice, setNotice] = useState<string | null>(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['rules'] });
   const rule = useMutation({
     mutationFn: (v: { id: string; ok: boolean }) =>
@@ -21,118 +43,237 @@ function Settings() {
   });
   const review = useMutation({
     mutationFn: api.review,
-    onSuccess: () => setNotice('Friday is checking the business now. The report arrives in Chat.'),
+    onSuccess: () =>
+      toast.success('Friday is looking over the business now. The report arrives in Chat.'),
+  });
+  const watch = useQuery({ queryKey: ['inbox-watch'], queryFn: api.inboxWatch });
+  const setWatch = useMutation({
+    mutationFn: api.setInboxWatch,
+    onSuccess: (r) => {
+      queryClient.setQueryData(['inbox-watch'], r);
+      toast.success(
+        r.everyMinutes
+          ? `Friday checks your messages every ${r.everyMinutes} minutes.`
+          : 'Friday stopped watching your messages.',
+      );
+    },
+  });
+  const checkNow = useMutation({
+    mutationFn: api.checkInbox,
+    onSuccess: (r) =>
+      toast.success(
+        r.new > 0
+          ? `${r.new} new ${r.new === 1 ? 'message' : 'messages'}. Friday's note arrives in Chat.`
+          : 'Nothing new.',
+      ),
   });
   const daily = useMutation({
     mutationFn: (enabled: boolean) => api.dailyReview(enabled, hour),
     onSuccess: (_, enabled) =>
-      setNotice(enabled ? `Daily check scheduled at ${hour}:00.` : 'Daily check turned off.'),
+      toast.success(enabled ? `Daily check scheduled at ${hour}:00.` : 'Daily check turned off.'),
   });
 
   return (
-    <section className="space-y-8">
-      <h1 className="text-2xl font-semibold">Settings</h1>
-      {notice && <p className="rounded-xl bg-good/10 px-4 py-2 text-sm">{notice}</p>}
+    <section className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        title="Settings"
+        description="How Friday works for you: what it checks, when, and what it may do alone."
+      />
 
-      <div className="rounded-2xl border border-line bg-card p-5">
-        <h2 className="font-semibold">Daily business check</h2>
-        <p className="text-sm text-muted">
-          Friday checks stock and orders, and asks before spending.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => review.mutate()}
-            disabled={review.isPending}
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-ink"
-          >
+      <Panel
+        title="Daily check"
+        description="Friday looks over the business, does what it may do alone, and asks about the rest."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => review.mutate()} disabled={review.isPending}>
             Run it now
-          </button>
-          <label className="ms-2 text-sm">
-            Every day at{' '}
-            <select
-              value={hour}
-              onChange={(e) => setHour(Number(e.target.value))}
-              className="rounded border border-line bg-paper px-1 py-0.5"
-            >
+          </Button>
+          <Separator
+            orientation="vertical"
+            className="mx-1 hidden h-6 data-vertical:self-center sm:block"
+          />
+          <span className="text-sm text-muted-foreground">Every day at</span>
+          <Select value={String(hour)} onValueChange={(v) => setHour(Number(v))}>
+            <SelectTrigger className="w-24" aria-label="Hour">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
               {HOURS.map((h) => (
-                <option key={h} value={h}>
-                  {h}:00
-                </option>
+                <SelectItem key={h} value={String(h)}>
+                  {String(h).padStart(2, '0')}:00
+                </SelectItem>
               ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={() => daily.mutate(true)}
-            className="rounded-lg border border-line px-3 py-2 text-sm"
-          >
+            </SelectContent>
+          </Select>
+          <Button variant="outline" onClick={() => daily.mutate(true)}>
             Schedule
-          </button>
-          <button
-            type="button"
-            onClick={() => daily.mutate(false)}
-            className="rounded-lg border border-line px-3 py-2 text-sm"
-          >
+          </Button>
+          <Button variant="ghost" onClick={() => daily.mutate(false)}>
             Turn off
-          </button>
+          </Button>
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl border border-line bg-card p-5">
-        <h2 className="font-semibold">What Friday may do on its own</h2>
-        <ul className="mt-3 space-y-2">
+      <Panel
+        title="New messages"
+        description="Friday checks WhatsApp and Gmail for unread messages, and Discord for mentions, then handles them the way you told it in setup."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={String(watch.data?.everyMinutes ?? 0)}
+            onValueChange={(v) => setWatch.mutate(Number(v))}
+            disabled={!watch.data || setWatch.isPending}
+          >
+            <SelectTrigger className="w-48" aria-label="How often to check">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">Don't check</SelectItem>
+              <SelectItem value="5">Every 5 minutes</SelectItem>
+              <SelectItem value="15">Every 15 minutes</SelectItem>
+              <SelectItem value="60">Every hour</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            onClick={() => checkNow.mutate()}
+            disabled={!watch.data?.everyMinutes || checkNow.isPending}
+          >
+            {checkNow.isPending ? 'Checking…' : 'Check now'}
+          </Button>
+        </div>
+      </Panel>
+
+      <Panel
+        title="Routines"
+        description='Ask Friday in chat, e.g. "every evening at 9, send me a summary of the day on WhatsApp".'
+      >
+        <ul className="divide-y rounded-lg border">
+          {routines.data?.length === 0 && (
+            <li className="px-3 py-3 text-sm text-muted-foreground">No routines yet.</li>
+          )}
+          {routines.data?.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+              <span className="min-w-0 flex-1" dir="auto">
+                <span className="font-medium">{r.title}</span>
+                <span className="ms-2 text-muted-foreground">{r.when}</span>
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Stop ${r.title}`}
+                onClick={() => stopRoutine.mutate(r.id)}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      <Panel
+        title="Cards and logins"
+        description="What Friday may pay with and sign in to on your behalf."
+      >
+        <VaultPanel />
+      </Panel>
+
+      <Panel
+        title="What Friday may do on its own"
+        description="Set during the first day, or when Friday asks. Until you confirm, it asks before spending money or writing to anyone."
+      >
+        <ul className="divide-y rounded-lg border">
           {rules.data?.length === 0 && (
-            <li className="text-sm text-muted">
-              Defaults: Friday asks before anything that costs money.
+            <li className="px-3 py-3 text-sm text-muted-foreground">
+              No rules yet: Friday uses the safe defaults.
             </li>
           )}
           {rules.data?.map((r) => (
-            <li
-              key={r.id}
-              className="flex flex-wrap items-center gap-2 rounded-xl bg-paper p-3 text-sm"
-            >
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs ${r.state === 'Active' ? 'bg-good/15 text-good' : r.state === 'Proposed' ? 'bg-warn/20' : 'text-muted'}`}
+            <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+              <Badge
+                variant={
+                  r.state === 'Active'
+                    ? 'success'
+                    : r.state === 'Proposed'
+                      ? 'warning'
+                      : 'secondary'
+                }
               >
                 {r.state}
+              </Badge>
+              <span className="min-w-0 flex-1 basis-56" dir="auto">
+                {r.sentence ?? `${r.riskTier}: ${r.mode}`}
               </span>
-              <span className="flex-1">{r.sentence ?? `${r.riskTier}: ${r.mode}`}</span>
               {r.state === 'Proposed' && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => rule.mutate({ id: r.id, ok: true })}
-                    className="rounded-lg bg-brand px-3 py-1 text-brand-ink"
-                  >
+                  <Button size="sm" onClick={() => rule.mutate({ id: r.id, ok: true })}>
                     Confirm
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
                     onClick={() => rule.mutate({ id: r.id, ok: false })}
-                    className="rounded-lg border border-line px-3 py-1"
                   >
                     No
-                  </button>
+                  </Button>
                 </>
               )}
             </li>
           ))}
         </ul>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl border border-line bg-card p-5">
-        <h2 className="font-semibold">Activity</h2>
-        <ul className="mt-3 max-h-80 space-y-1 overflow-y-auto font-mono text-xs">
-          {audit.data?.map((a) => (
-            <li key={`${a.at}-${a.action}-${JSON.stringify(a.data).length}`} className="flex gap-3">
-              <span className="text-muted">{new Date(a.at).toLocaleTimeString()}</span>
-              <span>{a.action}</span>
-              <span className="text-muted">{a.actor}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <Panel title="Activity" description="Everything Friday did, and who decided.">
+        <ScrollArea className="h-80 rounded-lg border">
+          <ul className="divide-y text-sm">
+            {audit.data?.map((a) => (
+              <li
+                key={`${a.at}-${a.action}-${JSON.stringify(a.data).length}`}
+                className="flex gap-4 px-3 py-2"
+              >
+                <span className="w-16 shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
+                  {new Date(a.at).toLocaleTimeString(undefined, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs leading-5">
+                  {a.action}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {actorName(a.actor, me?.member.id)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
+      </Panel>
     </section>
+  );
+}
+
+/** "member:<id>" → a person; "friday" and "system" read as Friday. */
+function actorName(actor: string, myId: string | undefined): string {
+  if (actor.startsWith('member:')) return actor === `member:${myId}` ? 'You' : 'Team';
+  return actor === 'system' ? 'System' : 'Friday';
+}
+
+function Panel({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description && <CardDescription>{description}</CardDescription>}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
   );
 }

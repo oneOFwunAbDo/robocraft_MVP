@@ -1,53 +1,172 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/readex-pro";
 
-@theme {
-  --font-sans: "Inter", "Noto Sans Arabic", ui-sans-serif, system-ui, sans-serif;
-  --color-ink: oklch(0.22 0.02 260);
-  --color-muted: oklch(0.52 0.02 260);
-  --color-line: oklch(0.91 0.01 260);
-  --color-paper: oklch(0.985 0.004 85);
-  --color-card: oklch(1 0 0);
-  --color-brand: oklch(0.62 0.16 45);
-  --color-brand-ink: oklch(0.99 0 0);
-  --color-good: oklch(0.6 0.14 150);
-  --color-bad: oklch(0.58 0.19 25);
-  --color-warn: oklch(0.78 0.14 80);
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Friday's look: one dark theme, flat surfaces, thin borders, no gradients. White is the primary
+ * action; blue is Friday's ink (focus, links, signing); amber only ever means "this needs you".
+ */
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+
+  --background: oklch(0.145 0.004 286);
+  --foreground: oklch(0.967 0.001 286);
+  --card: oklch(0.178 0.004 286);
+  --card-foreground: oklch(0.967 0.001 286);
+  --popover: oklch(0.19 0.004 286);
+  --popover-foreground: oklch(0.967 0.001 286);
+  --primary: oklch(0.967 0.001 286);
+  --primary-foreground: oklch(0.18 0.004 286);
+  --secondary: oklch(0.235 0.005 286);
+  --secondary-foreground: oklch(0.967 0.001 286);
+  --muted: oklch(0.235 0.005 286);
+  --muted-foreground: oklch(0.705 0.012 286);
+  --accent: oklch(0.255 0.006 286);
+  --accent-foreground: oklch(0.967 0.001 286);
+  --destructive: oklch(0.66 0.19 23);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.62 0.17 259);
+
+  --brand: oklch(0.65 0.17 259);
+  --brand-foreground: oklch(0.985 0 0);
+  --success: oklch(0.72 0.15 155);
+  --warning: oklch(0.8 0.15 80);
+  --warning-foreground: oklch(0.2 0.03 80);
+
+  --chart-1: oklch(0.65 0.17 259);
+  --chart-2: oklch(0.72 0.15 155);
+  --chart-3: oklch(0.8 0.15 80);
+  --chart-4: oklch(0.66 0.19 23);
+  --chart-5: oklch(0.705 0.012 286);
+
+  --sidebar: oklch(0.16 0.004 286);
+  --sidebar-foreground: oklch(0.967 0.001 286);
+  --sidebar-primary: oklch(0.967 0.001 286);
+  --sidebar-primary-foreground: oklch(0.18 0.004 286);
+  --sidebar-accent: oklch(0.225 0.005 286);
+  --sidebar-accent-foreground: oklch(0.967 0.001 286);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.17 259);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-ink: oklch(0.94 0.01 260);
-    --color-muted: oklch(0.7 0.02 260);
-    --color-line: oklch(0.32 0.02 260);
-    --color-paper: oklch(0.18 0.015 260);
-    --color-card: oklch(0.23 0.015 260);
+@theme inline {
+  --font-sans: "Geist Variable", "Readex Pro Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --animate-rise: rise 240ms var(--ease-out) both;
+  --animate-ring: ring 1.2s var(--ease-in-out) infinite;
+  --animate-breathe: breathe 2.4s var(--ease-in-out) infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
-
-html,
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-}
-
 @keyframes ring {
   0%,
+  60%,
   100% {
     transform: rotate(0);
   }
-  20% {
-    transform: rotate(-12deg);
+  10%,
+  30%,
+  50% {
+    transform: rotate(-14deg);
   }
+  20%,
   40% {
-    transform: rotate(12deg);
-  }
-  60% {
-    transform: rotate(-8deg);
-  }
-  80% {
-    transform: rotate(8deg);
+    transform: rotate(14deg);
   }
 }
-.animate-ring {
-  animation: ring 1s ease-in-out infinite;
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--brand) 35%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must win over every animation */
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    /* biome-ignore-end lint/complexity/noImportantStyles: reduced motion must win over every animation */
+  }
 }

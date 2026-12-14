@@ -169,3 +169,29 @@ export async function startHarness(llmScript: LlmScript): Promise<Harness> {
 /** Text of the last message in a request, for scripting the fake model. */
 export const lastText = (messages: readonly { role: string; text?: string }[]): string =>
   messages.at(-1)?.text ?? '';
+
+/** Sample stock, as an owner would enter it on the Stock screen. Neutral on purpose: Friday serves any business. */
+export const TEST_STOCK = [
+  {
+    sku: 'shipping-boxes',
+    name: 'Shipping boxes (pack of 10)',
+    unit: 'pack',
+    onHand: 4,
+    reorderPoint: 15,
+    targetLevel: 44,
+    supplier: 'Acme Supplies',
+    unitCost: 16,
+    deliveryDays: 1,
+  },
+  {
+    sku: 'printer-paper',
+    name: 'Printer paper',
+    unit: 'ream',
+    onHand: 30,
+    reorderPoint: 20,
+    targetLevel: 40,
+    supplier: 'Acme Supplies',
+    unitCost: 7.5,
+    deliveryDays: 2,
+  },
+];

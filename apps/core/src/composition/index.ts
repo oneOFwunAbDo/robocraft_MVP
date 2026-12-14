@@ -1,10 +1,15 @@
-import { accessSync, constants } from 'node:fs';
+import { accessSync, constants, accessSync as exists } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { type BindingInput } from '@friday/adapter-kit';
 import authDev from '@friday/plugin-auth-dev';
+import browser from '@friday/plugin-browser';
+import desktopWindows from '@friday/plugin-desktop-windows';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
 import llmClaudeCode from '@friday/plugin-llm-claude-code';
 import llmDemo from '@friday/plugin-llm-demo';
+import mailSmtp from '@friday/plugin-mail-smtp';
+import mediaLivekit from '@friday/plugin-media-livekit';
+import openData from '@friday/plugin-open-data';
 import pushFcm from '@friday/plugin-push-fcm';
 import queuePgboss from '@friday/plugin-queue-pgboss';
 import ringPush from '@friday/plugin-ring-push';
@@ -22,8 +27,16 @@ export function buildComposition(
 ): Composition {
   const defaults: Record<string, BindingInput[]> = {
     queue: [{ adapterId: 'pg-boss', config: { connectionString: config.DATABASE_URL } }],
-    supplier: [{ adapterId: 'demo' }],
   };
+  // Purchase orders go out by real email. Without an SMTP server (FRIDAY__MAIL__ADAPTER=smtp and
+  // FRIDAY__MAIL__HOST/USER/PASS) mail goes to an Ethereal test mailbox, where each sent message
+  // has a public preview link. Tests keep the in-memory demo supplier.
+  if (config.NODE_ENV === 'test') {
+    defaults.supplier = [{ adapterId: 'demo' }];
+  } else {
+    defaults.mail = [{ adapterId: 'smtp' }];
+    defaults.supplier = [{ adapterId: 'email' }];
+  }
   if (config.NODE_ENV !== 'production') defaults.auth = [{ adapterId: 'dev' }];
   // The model, in order of preference (FRIDAY__LLM__ADAPTER picks one explicitly):
   // the Claude Code CLI with its own login, the API with a key, then the offline demo model.
@@ -36,15 +49,47 @@ export function buildComposition(
     // No key: the offline demo model, so the app still works end to end.
     defaults.llm = [{ adapterId: 'demo' }];
   }
+  // Computer use: on Windows (or WSL), Friday drives Chrome (or Edge) and the desktop by default.
+  // FRIDAY_COMPUTER_USE=off turns it off; FRIDAY__BROWSER__* and FRIDAY__DESKTOP__* override it.
+  if (env.FRIDAY_COMPUTER_USE !== 'off' && config.NODE_ENV !== 'test') {
+    const powershell = env.FRIDAY_POWERSHELL ?? 'powershell.exe';
+    if (onPath(powershell, env)) {
+      defaults.desktop = [{ adapterId: 'windows', config: { powershell } }];
+      if (onPath('ffmpeg', env))
+        defaults.speech = [{ adapterId: 'windows', config: { powershell } }];
+      if (WINDOWS_BROWSERS.some(canRead))
+        defaults.browser = [{ adapterId: 'playwright', config: { mode: 'windows' } }];
+    }
+  }
+  // Calls over LiveKit (with the voice-worker running) when its keys and the brain token are set;
+  // otherwise calls use the browser's own speech.
+  if (env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.BRAIN_SERVICE_TOKEN) {
+    defaults.media = [
+      {
+        adapterId: 'livekit',
+        config: {
+          url: env.LIVEKIT_URL,
+          apiKey: env.LIVEKIT_API_KEY,
+          apiSecret: env.LIVEKIT_API_SECRET,
+          agentName: env.FRIDAY_AGENT_NAME ?? 'friday',
+        },
+      },
+    ];
+  }
   // Phones ring through push, so ringing is on whenever push is configured (FRIDAY__PUSH__*).
   if (env.FRIDAY__PUSH__ADAPTER) defaults.ring = [{ adapterId: 'push' }];
 
   return {
     plugins: [
       authDev,
+      browser,
+      desktopWindows,
       llmAnthropic,
       llmClaudeCode,
       llmDemo,
+      mailSmtp,
+      mediaLivekit,
+      openData,
       pushFcm,
       queuePgboss,
       ringPush,
@@ -53,6 +98,21 @@ export function buildComposition(
     defaults,
     env,
   };
+}
+
+const WINDOWS_BROWSERS = [
+  '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+];
+
+function canRead(file: string): boolean {
+  try {
+    exists(file);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** True when `command` is an executable path, or found on PATH. */

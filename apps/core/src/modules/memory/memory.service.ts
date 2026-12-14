@@ -14,7 +14,7 @@ const IN_PROMPT_CHARS = 8000;
 const GUIDE = [
   'You keep a memory of the owner and the business across conversations. Use it: it is how you get to know them.',
   "Save a memory (memory.save) when they ask you to remember something, correct you, state a preference or a rule (always, never, I prefer), or tell you about a person and how to reach them. Also save what you learn that will clearly matter again. Confirm briefly that you'll remember.",
-  'One fact per memory, in plain words, written about them ("Prefers updates in Arabic", "Ahmad Saleh, the flour supplier: WhatsApp +962791234567"). Don\'t save one-off tasks or things already remembered. Never save passwords, card numbers or codes: those go in the vault.',
+  'One fact per memory, in plain words, written about them ("Prefers updates in Arabic", "Sara Haddad, their accountant: WhatsApp +962791234567"). Don\'t save one-off tasks or things already remembered. Never save passwords, card numbers or codes: those go in the vault.',
   "If something changes, save the new fact with replaces set to the old memory's id. If they ask you to forget something, use memory.forget.",
   "When they name a person, reach them exactly as remembered (WhatsApp number, Discord username or link, email) instead of searching apps by name. If you don't know how, ask, then remember it.",
 ];

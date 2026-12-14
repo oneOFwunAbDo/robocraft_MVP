@@ -7,6 +7,8 @@ import desktopWindows from '@friday/plugin-desktop-windows';
 import llmAnthropic from '@friday/plugin-llm-anthropic';
 import llmClaudeCode from '@friday/plugin-llm-claude-code';
 import llmDemo from '@friday/plugin-llm-demo';
+import mailSmtp from '@friday/plugin-mail-smtp';
+import openData from '@friday/plugin-open-data';
 import pushFcm from '@friday/plugin-push-fcm';
 import queuePgboss from '@friday/plugin-queue-pgboss';
 import ringPush from '@friday/plugin-ring-push';
@@ -24,8 +26,16 @@ export function buildComposition(
 ): Composition {
   const defaults: Record<string, BindingInput[]> = {
     queue: [{ adapterId: 'pg-boss', config: { connectionString: config.DATABASE_URL } }],
-    supplier: [{ adapterId: 'demo' }],
   };
+  // Purchase orders go out by real email. Without an SMTP server (FRIDAY__MAIL__ADAPTER=smtp and
+  // FRIDAY__MAIL__HOST/USER/PASS) mail goes to an Ethereal test mailbox, where each sent message
+  // has a public preview link. Tests keep the in-memory demo supplier.
+  if (config.NODE_ENV === 'test') {
+    defaults.supplier = [{ adapterId: 'demo' }];
+  } else {
+    defaults.mail = [{ adapterId: 'smtp' }];
+    defaults.supplier = [{ adapterId: 'email' }];
+  }
   if (config.NODE_ENV !== 'production') defaults.auth = [{ adapterId: 'dev' }];
   // The model, in order of preference (FRIDAY__LLM__ADAPTER picks one explicitly):
   // the Claude Code CLI with its own login, the API with a key, then the offline demo model.
@@ -61,6 +71,8 @@ export function buildComposition(
       llmAnthropic,
       llmClaudeCode,
       llmDemo,
+      mailSmtp,
+      openData,
       pushFcm,
       queuePgboss,
       ringPush,

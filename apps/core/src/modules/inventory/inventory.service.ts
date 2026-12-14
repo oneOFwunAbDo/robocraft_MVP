@@ -103,6 +103,8 @@ export class InventoryService implements OnModuleInit {
         const receipt = await channel.placeOrder({
           orderId: order.id,
           supplier,
+          contact: item.supplierEmail,
+          business: tenant.name,
           item: item.name,
           unit: item.unit,
           qty,
@@ -110,12 +112,15 @@ export class InventoryService implements OnModuleInit {
           currency: tenant.currency,
           deliveryDays: item.deliveryDays,
         });
-        await this.repo.setReceipt(order.id, receipt.reference, receipt.eta);
-        result = { ...order, reference: receipt.reference, eta: receipt.eta };
+        const link = receipt.link ?? null;
+        await this.repo.setReceipt(order.id, receipt.reference, receipt.eta, link);
+        result = { ...order, reference: receipt.reference, eta: receipt.eta, link };
       } catch (error) {
         await this.repo.cancel(order.id);
         await this.#changed();
-        throw new Error(`The supplier channel refused the order: ${String(error)}`);
+        throw new Error(
+          `The order could not be sent to ${supplier}, so it was cancelled: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
     await this.audit.record(
@@ -158,6 +163,7 @@ export class InventoryService implements OnModuleInit {
       target: z.number(),
       low: z.boolean(),
       supplier: z.string().nullable(),
+      supplierEmail: z.string().nullable(),
       unitCost: z.number().nullable(),
     });
     const view = (i: StockItemDto) => ({
@@ -170,6 +176,7 @@ export class InventoryService implements OnModuleInit {
       target: i.targetLevel,
       low: i.low,
       supplier: i.supplier,
+      supplierEmail: i.supplierEmail,
       unitCost: i.unitCost,
     });
     const OrderView = z.object({
@@ -183,6 +190,10 @@ export class InventoryService implements OnModuleInit {
       supplier: z.string(),
       eta: z.string().nullable(),
       state: z.string(),
+      sentEmailLink: z
+        .string()
+        .nullable()
+        .describe('Where the sent order email can be checked. Share it with the owner.'),
     });
     const orderView = (o: PurchaseOrderDto) => ({
       orderId: o.id,
@@ -195,6 +206,7 @@ export class InventoryService implements OnModuleInit {
       supplier: o.supplier,
       eta: o.eta,
       state: o.state,
+      sentEmailLink: o.link,
     });
     const OrderInput = z.object({
       sku: z.string().describe('The item code (sku) from inventory.check'),
@@ -287,7 +299,7 @@ export class InventoryService implements OnModuleInit {
       defineTool({
         id: 'supplier.placeOrder',
         description:
-          "Order an item from its usual supplier. This spends money: if it is above the owner's limit, the system pauses it and asks the owner first.",
+          "Order an item from its usual supplier: Friday emails the purchase order to the supplier's address on the stock list. This spends money: unless the owner allowed it, the system pauses it and asks the owner first. Check first that the item has a supplier and supplierEmail; if not, ask the owner for them.",
         risk: 'T2_FINANCIAL',
         latency: 'fast',
         input: OrderInput,

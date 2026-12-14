@@ -21,6 +21,7 @@ interface ItemRow {
   reorderPoint: Dec;
   targetLevel: Dec;
   supplier: string | null;
+  supplierEmail: string | null;
   unitCost: Dec | null;
   deliveryDays: number | null;
   notes: string | null;
@@ -35,6 +36,7 @@ interface OrderRow {
   currency: string;
   supplier: string;
   reference: string | null;
+  link: string | null;
   eta: string | null;
   state: string;
   placedBy: string;
@@ -99,6 +101,7 @@ export class InventoryRepository {
       ...(input.reorderPoint !== undefined ? { reorderPoint: input.reorderPoint } : {}),
       ...(input.targetLevel !== undefined ? { targetLevel: input.targetLevel } : {}),
       ...(input.supplier !== undefined ? { supplier: input.supplier || null } : {}),
+      ...(input.supplierEmail !== undefined ? { supplierEmail: input.supplierEmail || null } : {}),
       ...(input.unitCost !== undefined ? { unitCost: input.unitCost } : {}),
       ...(input.deliveryDays !== undefined ? { deliveryDays: input.deliveryDays } : {}),
       ...(input.notes !== undefined ? { notes: input.notes || null } : {}),
@@ -183,10 +186,15 @@ export class InventoryRepository {
     return toOrder(row);
   }
 
-  async setReceipt(id: string, reference: string, eta: string | null): Promise<void> {
+  async setReceipt(
+    id: string,
+    reference: string,
+    eta: string | null,
+    link: string | null,
+  ): Promise<void> {
     await this.prisma.db.purchaseOrder.updateMany({
       where: { id, tenantId: this.tenant.tenantId },
-      data: { reference, eta },
+      data: { reference, eta, link },
     });
   }
 
@@ -238,6 +246,7 @@ function toItem(r: ItemRow, onOrder: number): StockItemDto {
     reorderPoint,
     targetLevel: r.targetLevel.toNumber(),
     supplier: r.supplier,
+    supplierEmail: r.supplierEmail,
     unitCost: num(r.unitCost),
     deliveryDays: r.deliveryDays,
     notes: r.notes,
@@ -259,6 +268,7 @@ function toOrder(r: OrderRow): PurchaseOrderDto {
     currency: r.currency,
     supplier: r.supplier,
     reference: r.reference,
+    link: r.link,
     eta: r.eta,
     state: r.state as PurchaseOrderState,
     placedBy: r.placedBy,

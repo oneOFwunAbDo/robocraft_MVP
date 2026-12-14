@@ -14,15 +14,15 @@ datasource db {
 // ── tenancy ────────────────────────────────────────────────────────────────
 
 model Tenant {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  authOrgId  String   @unique @map("auth_org_id")
-  name       String
-  currency   String   @default("JOD")
-  timezone   String   @default("Asia/Amman")
-  settings   Json     @default("{}")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id        String   @id @default(uuid(7)) @db.Uuid
+  authOrgId String   @unique @map("auth_org_id")
+  name      String
+  currency  String   @default("JOD")
+  timezone  String   @default("Asia/Amman")
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  members    Member[]
+  members Member[]
 
   @@map("tenant")
 }
@@ -31,13 +31,13 @@ model Member {
   id          String   @id @default(uuid(7)) @db.Uuid
   tenantId    String   @map("tenant_id") @db.Uuid
   authUserId  String   @map("auth_user_id")
-  role        String   // owner | manager | staff
+  role        String // owner | manager | staff
   displayName String   @map("display_name")
   locale      String   @default("en")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  devices     Device[]
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  devices Device[]
 
   @@unique([tenantId, authUserId])
   @@map("member")
@@ -47,12 +47,12 @@ model Device {
   id         String   @id @default(uuid(7)) @db.Uuid
   tenantId   String   @map("tenant_id") @db.Uuid
   memberId   String   @map("member_id") @db.Uuid
-  platform   String   // android | web
+  platform   String // android | web
   pushToken  String   @unique @map("push_token")
   appVersion String?  @map("app_version")
   lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
 
-  member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@index([memberId])
   @@map("device")
@@ -103,7 +103,7 @@ model OutboxEvent {
 model AuditEvent {
   id       BigInt   @id @default(autoincrement())
   tenantId String   @map("tenant_id") @db.Uuid
-  actor    String   // member:<id> | friday | system
+  actor    String // member:<id> | friday | system
   action   String
   data     Json
   at       DateTime @default(now()) @db.Timestamptz
@@ -121,8 +121,8 @@ model PolicyRule {
   mode        String
   spendLimit  Decimal?  @map("spend_limit") @db.Decimal(14, 3)
   currency    String?
-  state       String    // Proposed | Active | Retired
-  source      String    // settings | onboarding | default
+  state       String // Proposed | Active | Retired
+  source      String // settings | onboarding | default
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
   confirmedBy String?   @map("confirmed_by") @db.Uuid
@@ -150,52 +150,52 @@ model Message {
   id        String   @id @default(uuid(7)) @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
   threadId  String   @map("thread_id") @db.Uuid
-  role      String   // user | assistant | notice
+  role      String // user | assistant | notice
   text      String
   data      Json?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  thread    Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@index([threadId, createdAt])
   @@map("message")
 }
 
 model Task {
-  id         String     @id @default(uuid(7)) @db.Uuid
-  tenantId   String     @map("tenant_id") @db.Uuid
-  memberId   String?    @map("member_id") @db.Uuid
-  threadId   String?    @map("thread_id") @db.Uuid
-  callSessionId String? @map("call_session_id") @db.Uuid
-  origin     String     // chat | voice | schedule | trigger | deferred
-  profile    String     // voice | chat | background
-  state      String     // Queued | Running | WaitingApproval | Done | Failed | Cancelled
-  goal       String
-  transcript Json       @default("[]") // LlmMessage[]
-  error      String?
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz
-  toolCalls  ToolCall[]
+  id            String     @id @default(uuid(7)) @db.Uuid
+  tenantId      String     @map("tenant_id") @db.Uuid
+  memberId      String?    @map("member_id") @db.Uuid
+  threadId      String?    @map("thread_id") @db.Uuid
+  callSessionId String?    @map("call_session_id") @db.Uuid
+  origin        String // chat | voice | schedule | trigger | deferred
+  profile       String // voice | chat | background
+  state         String // Queued | Running | WaitingApproval | Done | Failed | Cancelled
+  goal          String
+  transcript    Json       @default("[]") // LlmMessage[]
+  error         String?
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  toolCalls     ToolCall[]
 
   @@index([tenantId, state])
   @@map("task")
 }
 
 model ToolCall {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  tenantId  String    @map("tenant_id") @db.Uuid
-  taskId    String    @map("task_id") @db.Uuid
-  callId    String    @map("call_id")
-  toolId    String    @map("tool_id")
-  riskTier  String    @map("risk_tier")
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  callId    String   @map("call_id")
+  toolId    String   @map("tool_id")
+  riskTier  String   @map("risk_tier")
   input     Json
   output    Json?
-  state     String    // Running | WaitingApproval | Succeeded | Failed | Rejected
+  state     String // Running | WaitingApproval | Succeeded | Failed | Rejected
   error     String?
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  approval  Approval?
+  task     Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  approval Approval?
 
   @@unique([taskId, callId])
   @@map("tool_call")
@@ -208,7 +208,7 @@ model Approval {
   tenantId       String    @map("tenant_id") @db.Uuid
   toolCallId     String    @unique @map("tool_call_id") @db.Uuid
   taskId         String    @map("task_id") @db.Uuid
-  state          String    // Pending | Notified | Ringing | Confirming | Approved | Rejected | Expired
+  state          String // Pending | Notified | Ringing | Confirming | Approved | Rejected | Expired
   riskTier       String    @map("risk_tier")
   summary        String
   amount         Decimal?  @db.Decimal(14, 3)
@@ -216,12 +216,12 @@ model Approval {
   urgency        String    @default("normal") // normal | high
   escalationStep Int       @default(0) @map("escalation_step")
   decidedBy      String?   @map("decided_by") @db.Uuid
-  channel        String?   // app | web | voice
+  channel        String? // app | web | voice
   expiresAt      DateTime  @map("expires_at") @db.Timestamptz
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
   decidedAt      DateTime? @map("decided_at") @db.Timestamptz
 
-  toolCall       ToolCall  @relation(fields: [toolCallId], references: [id], onDelete: Cascade)
+  toolCall ToolCall @relation(fields: [toolCallId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, state])
   @@map("approval")
@@ -232,8 +232,8 @@ model Notification {
   tenantId   String   @map("tenant_id") @db.Uuid
   memberId   String   @map("member_id") @db.Uuid
   approvalId String?  @map("approval_id") @db.Uuid
-  channel    String   // ws | push | ring
-  status     String   // sent | failed | skipped
+  channel    String // ws | push | ring
+  status     String // sent | failed | skipped
   detail     String?
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -248,9 +248,9 @@ model CallSession {
   tenantId   String    @map("tenant_id") @db.Uuid
   memberId   String    @map("member_id") @db.Uuid
   threadId   String    @map("thread_id") @db.Uuid
-  direction  String    // inbound (member calls Friday) | outbound (Friday calls member)
+  direction  String // inbound (member calls Friday) | outbound (Friday calls member)
   room       String
-  state      String    // Created | Ringing | Connected | Missed | Declined | Ended
+  state      String // Created | Ringing | Connected | Missed | Declined | Ended
   reason     String?
   approvalId String?   @map("approval_id") @db.Uuid
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -269,7 +269,7 @@ model ProfileSlot {
   memberId    String?   @map("member_id") @db.Uuid // set for per-person slots (name, humor)
   key         String
   value       Json
-  source      String    // voice | chat | card | inferred
+  source      String // voice | chat | card | inferred
   confidence  Float     @default(1)
   confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -279,15 +279,15 @@ model ProfileSlot {
 }
 
 model OnboardingProgress {
-  memberId       String    @id @map("member_id") @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  state          String    // NotStarted | InProgress | Paused | Deferred | Essentials | Completed
-  humorLevel     String?   @map("humor_level") // off | light | full
-  trustXp        Int       @default(0) @map("trust_xp")
-  pausedAt       DateTime? @map("paused_at") @db.Timestamptz
-  nextNudgeAt    DateTime? @map("next_nudge_at") @db.Timestamptz
-  ignoredNudges  Int       @default(0) @map("ignored_nudges")
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  memberId      String    @id @map("member_id") @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  state         String // NotStarted | InProgress | Paused | Deferred | Essentials | Completed
+  humorLevel    String?   @map("humor_level") // off | light | full
+  trustXp       Int       @default(0) @map("trust_xp")
+  pausedAt      DateTime? @map("paused_at") @db.Timestamptz
+  nextNudgeAt   DateTime? @map("next_nudge_at") @db.Timestamptz
+  ignoredNudges Int       @default(0) @map("ignored_nudges")
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   @@map("onboarding_progress")
 }
@@ -297,8 +297,8 @@ model QuestionLog {
   tenantId   String   @map("tenant_id") @db.Uuid
   memberId   String   @map("member_id") @db.Uuid
   questionId String   @map("question_id")
-  channel    String   // voice | chat | card
-  outcome    String   // asked | answered | skipped | deferred | ignored
+  channel    String // voice | chat | card
+  outcome    String // asked | answered | skipped | deferred | ignored
   at         DateTime @default(now()) @db.Timestamptz
 
   @@index([memberId, questionId])
@@ -308,23 +308,24 @@ model QuestionLog {
 // ── Inventory: the business's own stock list and purchase orders ──────────
 
 model StockItem {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  tenantId     String   @map("tenant_id") @db.Uuid
-  sku          String   // short stable code, unique per business ("red-roses")
-  name         String
-  unit         String   // bag | kg | bunch | box | piece …
-  onHand       Decimal  @default(0) @map("on_hand") @db.Decimal(14, 3)
-  reorderPoint Decimal  @default(0) @map("reorder_point") @db.Decimal(14, 3)
-  targetLevel  Decimal  @default(0) @map("target_level") @db.Decimal(14, 3)
-  supplier     String?
-  unitCost     Decimal? @map("unit_cost") @db.Decimal(14, 3)
-  deliveryDays Int?     @map("delivery_days")
-  notes        String?
-  archived     Boolean  @default(false)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  sku           String // short stable code, unique per business ("red-roses")
+  name          String
+  unit          String // bag | kg | bunch | box | piece …
+  onHand        Decimal  @default(0) @map("on_hand") @db.Decimal(14, 3)
+  reorderPoint  Decimal  @default(0) @map("reorder_point") @db.Decimal(14, 3)
+  targetLevel   Decimal  @default(0) @map("target_level") @db.Decimal(14, 3)
+  supplier      String?
+  supplierEmail String?  @map("supplier_email")
+  unitCost      Decimal? @map("unit_cost") @db.Decimal(14, 3)
+  deliveryDays  Int?     @map("delivery_days")
+  notes         String?
+  archived      Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  orders       PurchaseOrder[]
+  orders PurchaseOrder[]
 
   @@unique([tenantId, sku])
   @@map("stock_item")
@@ -340,13 +341,17 @@ model PurchaseOrder {
   currency   String
   supplier   String
   reference  String?
-  eta        String?   // YYYY-MM-DD
-  state      String    // Placed | Received | Cancelled
+  /**
+   * Where the sent order can be checked (e.g. the email in a mailbox).
+   */
+  link       String?
+  eta        String? // YYYY-MM-DD
+  state      String // Placed | Received | Cancelled
   placedBy   String    @map("placed_by") // friday | member:<id>
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
   receivedAt DateTime? @map("received_at") @db.Timestamptz
 
-  item       StockItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item StockItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, state])
   @@map("purchase_order")

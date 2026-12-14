@@ -8,6 +8,7 @@ import {
 import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { Ports } from '../../platform/adapters.js';
+import { OwnAddresses } from '../../platform/agent-extensions.js';
 import { PrismaService } from '../../platform/prisma.service.js';
 import { ApprovalsService } from '../approvals/approvals.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -62,7 +63,18 @@ export class ToolPipeline {
     private readonly conversation: ConversationService,
     private readonly prisma: PrismaService,
     private readonly ports: Ports,
+    private readonly own: OwnAddresses,
   ) {}
+
+  /** A message to the owner's own WhatsApp, email or Discord is a note to them, not one in their name. */
+  async #tier(task: TaskRecord, tool: AnyToolDefinition, input: unknown) {
+    if (tool.risk !== 'T1_MESSAGE') return tool.risk;
+    const to = (input as { to?: unknown } | null)?.to;
+    if (typeof to !== 'string') return tool.risk;
+    return (await this.#safe(() => this.own.covers(task.tenantId, to), false))
+      ? ('T1_REVERSIBLE' as const)
+      : tool.risk;
+  }
 
   async execute(
     task: TaskRecord,
@@ -102,7 +114,7 @@ export class ToolPipeline {
       () => tool.describe?.(input, ctx) ?? Promise.resolve(`${tool.id} ${JSON.stringify(input)}`),
       `${tool.id} ${JSON.stringify(input)}`,
     );
-    const decision = await this.policy.decide(tool.risk, spend);
+    const decision = await this.policy.decide(await this.#tier(task, tool, input), spend);
 
     if (decision.outcome === 'ask') {
       const approval = await this.prisma.transaction(async () => {

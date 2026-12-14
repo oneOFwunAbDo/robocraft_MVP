@@ -57,3 +57,35 @@ export class ContextContributors {
     return sections.filter((s): s is ContextSection => s !== null && s.lines.length > 0);
   }
 }
+
+type AddressSource = (tenantId: string) => Promise<readonly string[]>;
+
+/**
+ * The owner's own addresses (WhatsApp number, email, Discord). A message to one of them is Friday
+ * telling the owner something, not speaking in their name, so it doesn't need messaging approval.
+ */
+@Injectable()
+export class OwnAddresses {
+  readonly #sources: AddressSource[] = [];
+
+  register(source: AddressSource): void {
+    this.#sources.push(source);
+  }
+
+  /** True when every recipient in `to` (comma or semicolon separated) is one of the owner's. */
+  async covers(tenantId: string, to: string): Promise<boolean> {
+    const own = (await Promise.all(this.#sources.map((s) => s(tenantId)))).flat().map(addressKey);
+    const wanted = to
+      .split(/[,;]/)
+      .map((t) => addressKey(t))
+      .filter(Boolean);
+    return wanted.length > 0 && wanted.every((w) => own.includes(w));
+  }
+}
+
+/** Emails and names compare case-blind; phone numbers by their last 9 digits. */
+export function addressKey(raw: string): string {
+  const s = raw.trim().toLowerCase();
+  if (/^[+\d\s()-]{8,}$/.test(s)) return `tel:${s.replace(/\D/g, '').slice(-9)}`;
+  return s.replace(/^@/, '');
+}

@@ -1,6 +1,6 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { COMPOSITION, type Composition, Ports } from './adapters.js';
-import { ContextContributors, ToolCatalog } from './agent-extensions.js';
+import { ContextContributors, OwnAddresses, ToolCatalog } from './agent-extensions.js';
 import { Clock, SystemClock } from './clock.js';
 import { APP_CONFIG, AppConfig } from './config.js';
 import { OutboxService } from './outbox.service.js';
@@ -29,6 +29,7 @@ export class PlatformModule {
       SocketServer,
       ToolCatalog,
       ContextContributors,
+      OwnAddresses,
     ];
     return { module: PlatformModule, providers, exports: providers };
   }

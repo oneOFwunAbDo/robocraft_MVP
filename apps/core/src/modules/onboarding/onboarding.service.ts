@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { Ports } from '../../platform/adapters.js';
 import {
   ContextContributors,
+  OwnAddresses,
   type TaskInfo,
   ToolCatalog,
 } from '../../platform/agent-extensions.js';
@@ -62,12 +63,22 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
     private readonly tools: ToolCatalog,
     private readonly contributors: ContextContributors,
     private readonly tasks: TaskRepository,
+    private readonly own: OwnAddresses,
   ) {}
 
   onModuleInit(): void {
     this.#registerTools();
     this.contributors.register(10, (task) => this.#businessProfile(task));
     this.contributors.register(50, (task) => this.#brief(task));
+    this.own.register(async (tenantId) => {
+      const owner = await this.tenancy.owner(tenantId);
+      const slots = await this.repo.slots(owner?.id ?? null);
+      return slots
+        .filter(
+          (s) => OWN_ADDRESS_SLOTS.includes(s.key) && (!s.memberId || s.memberId === owner?.id),
+        )
+        .map((s) => String(s.value));
+    });
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -350,7 +361,9 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
    * person. Missing essentials are called out, so the model asks instead of guessing.
    */
   async #businessProfile(task: TaskInfo) {
-    const slots = await this.repo.slots(task.memberId);
+    // Background work has no one on the other end; it works for the owner.
+    const who = task.memberId ?? (await this.tenancy.owner(task.tenantId))?.id ?? null;
+    const slots = await this.repo.slots(who);
     const value = (key: string) => slots.find((s) => s.key === key)?.value;
     const business = slots.filter((s) => !s.key.startsWith('policy.') && !isPersonal(s.key));
     const lines = business.map((s) => `${labelOf(s.key)}: ${show(s.key, s.value)}`);
@@ -359,16 +372,18 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
         'You do not know yet what this business does. Do not guess from its name. If it matters for what they ask, ask them first (it is the First Day question boss.business).',
       );
     }
-    const personal = task.memberId
+    const personal = who
       ? slots
-          .filter((s) => isPersonal(s.key) && s.memberId === task.memberId)
+          .filter((s) => isPersonal(s.key) && s.memberId === who)
           .map((s) => `${labelOf(s.key)}: ${show(s.key, s.value)}`)
       : [];
     return {
       title: 'What the owner told you',
       lines: [
         ...lines,
-        ...(personal.length ? ['About the person you are talking to:'] : []),
+        ...(personal.length
+          ? [task.memberId ? 'About the person you are talking to:' : 'About the owner:']
+          : []),
         ...personal,
       ],
     };
@@ -452,6 +467,9 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
   }
 }
 
+/** Where the owner can be reached themself: messages there are notes to them, not in their name. */
+const OWN_ADDRESS_SLOTS = ['member.whatsapp', 'member.discord', 'tools.email'];
+
 const LABELS: Record<string, string> = {
   'business.description': 'What the business does',
   'business.products': 'Main products or services',
@@ -467,6 +485,8 @@ const LABELS: Record<string, string> = {
   'tools.where': 'Where they keep track of the business',
   'tools.email': 'Work email',
   'tools.webmail': 'Reads email in (pass this as the email service)',
+  'member.whatsapp': 'Their own WhatsApp number',
+  'member.discord': 'Their own Discord (channel or username)',
   'member.name': 'Call them',
   'member.language': 'Language',
   'member.humor': 'Humor',

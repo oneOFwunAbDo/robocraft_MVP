@@ -62,6 +62,9 @@ export class BrainHandler {
               controller.signal,
             );
             send({ type: 'brain.done', turnId });
+            // Friday ended the call: the worker hangs up once the goodbye is spoken.
+            if (this.calls.takeHangup(s.callSessionId))
+              send({ type: 'brain.action', action: 'hangup' });
           } catch (error) {
             if (controller.signal.aborted) {
               send({ type: 'brain.done', turnId });

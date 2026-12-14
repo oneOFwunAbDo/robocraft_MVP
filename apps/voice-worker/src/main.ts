@@ -37,8 +37,21 @@ export default defineAgent({
     const lang = meta.lang === 'ar' ? 'ar' : 'en';
 
     await ctx.connect();
+    let hangingUp = false;
+    let agentState = 'initializing';
+    let left = false;
+    const leave = () => {
+      if (left) return;
+      left = true;
+      ctx.shutdown('friday hung up');
+    };
     const brain = new BrainBridge(CORE_URL, token, meta.callSessionId, lang, {
-      onHangup: () => ctx.shutdown('friday hung up'),
+      // Friday ended the call: leave once the goodbye has been spoken (or after 15s at most).
+      onHangup: () => {
+        hangingUp = true;
+        if (agentState !== 'speaking' && agentState !== 'thinking') leave();
+        else setTimeout(leave, 15_000);
+      },
       onError: (message) => console.warn(`[brain] ${message}`),
     });
     ctx.addShutdownCallback(async () => brain.close());
@@ -53,7 +66,11 @@ export default defineAgent({
       console.log(
         `[call ${meta.callSessionId?.slice(0, 8)} +${((Date.now() - started) / 1000).toFixed(1)}s] ${msg}`,
       );
-    session.on(voice.AgentSessionEventTypes.AgentStateChanged, (e) => log(`agent ${e.newState}`));
+    session.on(voice.AgentSessionEventTypes.AgentStateChanged, (e) => {
+      agentState = e.newState;
+      log(`agent ${e.newState}`);
+      if (hangingUp && e.newState === 'listening') leave();
+    });
     session.on(voice.AgentSessionEventTypes.Error, (e) => log(`error: ${String(e.error)}`));
     session.on(voice.AgentSessionEventTypes.Close, (e) => log(`closed: ${e.reason}`));
     await session.start({

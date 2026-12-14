@@ -63,6 +63,7 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
   onModuleInit(): void {
     this.#registerDecisionTool();
     this.#registerCallOwnerTool();
+    this.#registerEndCallTool();
     this.contributors.register(60, (task) => this.#callContext(task));
   }
 
@@ -284,6 +285,38 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
                 ? 'Approved. Tell them you are on it.'
                 : 'Rejected. Tell them you will not do it.';
           return { state, instruction };
+        },
+      }),
+      (task) => task.profile === 'voice' && task.callSessionId !== null,
+    );
+  }
+
+  /** Calls Friday has agreed to end: the line closes once its goodbye has been spoken. */
+  readonly #hangups = new Set<string>();
+
+  /** True once per call after Friday chose to end it; the brain handler then hangs up. */
+  takeHangup(callSessionId: string): boolean {
+    return this.#hangups.delete(callSessionId);
+  }
+
+  #registerEndCallTool(): void {
+    this.tools.register(
+      defineTool({
+        id: 'call.end',
+        description:
+          'End this call. Use it only when the conversation is clearly over: they said goodbye or asked you to hang up, and nothing is left open. Use it before you say anything, then say one short goodbye; the line closes after you finish speaking.',
+        risk: 'T0_READ',
+        latency: 'fast',
+        input: z.object({}),
+        output: z.object({ instruction: z.string() }),
+        run: async (_input, ctx) => {
+          const task = await this.tasks.find(ctx.taskId);
+          if (!task?.callSessionId) throw new Error('Not on a call');
+          this.#hangups.add(task.callSessionId);
+          return {
+            instruction:
+              'The call ends after this reply. Say one short goodbye sentence, nothing more.',
+          };
         },
       }),
       (task) => task.profile === 'voice' && task.callSessionId !== null,

@@ -61,6 +61,18 @@ export const spendsMoney = (label: string) =>
   /\b(pay|place (your )?order|buy|purchase|complete (order|purchase|payment)|confirm (order|payment|purchase)|subscribe|donate)\b|ادفع|دفع|اشتر|شراء|تأكيد الطلب/i.test(
     label,
   );
+/** 13 to 19 digits that pass the Luhn check: a payment card number. */
+export const looksLikeCard = (text: string) =>
+  (text.match(/(?:\d[ -]?){13,19}/g) ?? []).some((m) => {
+    const digits = m.replace(/\D/g, '');
+    let sum = 0;
+    for (let i = 0; i < digits.length; i++) {
+      let d = Number(digits[digits.length - 1 - i]);
+      if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+      sum += d;
+    }
+    return digits.length >= 13 && sum % 10 === 0;
+  });
 const quote = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 const browserTools = [
@@ -130,7 +142,7 @@ const browserTools = [
   defineTool({
     id: 'browser.type',
     description:
-      'Type into a field on the open page (search boxes, forms). Set submit to press Enter after. Never type passwords or card numbers: ask the owner to do that part.',
+      'Type into a field on the open page (search boxes, forms). Set submit to press Enter after. Never type passwords or card numbers: use browser.signIn and browser.pay with what the owner saved.',
     risk: 'T1_REVERSIBLE',
     latency: 'fast',
     requires: [BrowserPort],
@@ -140,8 +152,13 @@ const browserTools = [
       submit: z.boolean().default(false),
     }),
     output: page,
-    run: async ({ field, text, submit }, ctx) =>
-      view(await (await ctx.port(BrowserPort)).type(toTarget(field), text, { submit })),
+    run: async ({ field, text, submit }, ctx) => {
+      if (looksLikeCard(text))
+        throw new Error(
+          'That looks like a card number. Use browser.pay with a saved card instead.',
+        );
+      return view(await (await ctx.port(BrowserPort)).type(toTarget(field), text, { submit }));
+    },
     describe: async ({ text }) => `Type "${quote(text, 60)}" in the browser`,
   }),
   defineTool({

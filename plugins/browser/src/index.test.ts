@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spendsMoney } from './index.js';
+import { looksLikeCard, spendsMoney } from './index.js';
 
 describe('spendsMoney', () => {
   it('flags buttons that complete a payment', () => {
@@ -16,5 +16,18 @@ describe('spendsMoney', () => {
   it('lets ordinary navigation through', () => {
     for (const label of ['Proceed to checkout', 'Add to cart', 'Payment methods', 'Search', 'Next'])
       expect(spendsMoney(label), label).toBe(false);
+  });
+});
+
+describe('looksLikeCard', () => {
+  it('spots card numbers however they are spaced', () => {
+    expect(looksLikeCard('4242 4242 4242 4242')).toBe(true);
+    expect(looksLikeCard('card: 5555-5555-5555-4444')).toBe(true);
+  });
+
+  it('leaves phone numbers, order numbers and prices alone', () => {
+    expect(looksLikeCard('+962 79 123 4567')).toBe(false);
+    expect(looksLikeCard('Order 1234567890123 is late')).toBe(false);
+    expect(looksLikeCard('Total 104.50 JOD')).toBe(false);
   });
 });

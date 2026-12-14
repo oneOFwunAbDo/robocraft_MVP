@@ -1,4 +1,4 @@
-/** The signed-in session, kept in localStorage. Dev auth uses "dev:<org>:<user>:<name>" tokens. */
+/** The signed-in session token, kept in localStorage (account sessions; dev tokens for samples). */
 const KEY = 'friday.token';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';

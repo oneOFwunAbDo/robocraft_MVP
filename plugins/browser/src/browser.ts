@@ -8,7 +8,13 @@ import type {
   PageSnapshot,
   PageTarget,
 } from '@friday/adapter-kit';
-import { type BrowserContext, chromium, type Locator, type Page } from 'playwright-core';
+import {
+  type BrowserContext,
+  chromium,
+  type Frame,
+  type Locator,
+  type Page,
+} from 'playwright-core';
 
 const run = promisify(execFile);
 
@@ -41,6 +47,7 @@ export class PlaywrightBrowser implements BrowserPort {
   #context: Promise<BrowserContext> | null = null;
   #page: Page | null = null;
   #queue: Promise<unknown> = Promise.resolve();
+  readonly #following = new WeakSet<BrowserContext>();
 
   constructor(private readonly options: BrowserOptions) {}
 
@@ -60,9 +67,12 @@ export class PlaywrightBrowser implements BrowserPort {
   click(target: PageTarget): Promise<PageSnapshot> {
     return this.#serial(async () => {
       const page = await this.page();
-      await locate(page, target).click({ timeout: 10_000 });
+      await (await find(page, target)).click({ timeout: 10_000 });
       await settle(page);
-      return snapshotOf(page);
+      // The click may have opened a new tab; read whichever tab Friday is on now.
+      const now = await this.page();
+      if (now !== page) await settle(now);
+      return snapshotOf(now);
     });
   }
 
@@ -73,7 +83,7 @@ export class PlaywrightBrowser implements BrowserPort {
   ): Promise<PageSnapshot> {
     return this.#serial(async () => {
       const page = await this.page();
-      const field = locate(page, target);
+      const field = await find(page, target);
       await field.click({ timeout: 10_000 });
       if (options.clear !== false) {
         await page.keyboard.press('ControlOrMeta+A');
@@ -147,6 +157,16 @@ export class PlaywrightBrowser implements BrowserPort {
   async page(): Promise<Page> {
     if (this.#page && !this.#page.isClosed()) return this.#page;
     const context = await this.#ensureContext();
+    if (!this.#following.has(context)) {
+      // A link or button that opens a new tab (checkouts often do) moves Friday along with it.
+      this.#following.add(context);
+      context.on('page', (opened) => {
+        this.#page = opened;
+        opened.on('close', () => {
+          if (this.#page === opened) this.#page = null;
+        });
+      });
+    }
     this.#page = context.pages().find((p) => !p.isClosed()) ?? (await context.newPage());
     return this.#page;
   }
@@ -262,28 +282,78 @@ async function settle(page: Page): Promise<void> {
 }
 
 /** Finds the target: a snapshot ref, a CSS selector, or the visible text or label. */
+/** Frames whose elements the last snapshot labelled, by ref prefix ("f2e" → that iframe). */
+const frameRefs = new WeakMap<Page, Map<string, Frame>>();
+
 export function locate(page: Page, target: PageTarget): Locator {
-  if (target.ref) return page.locator(`[data-friday-ref="${target.ref.replace(/"/g, '')}"]`);
-  if (target.selector) return page.locator(target.selector).first();
+  if (target.ref) {
+    const ref = target.ref.replace(/"/g, '');
+    const prefix = /^f\d+e/.exec(ref)?.[0];
+    const frame = (prefix && frameRefs.get(page)?.get(prefix)) || page.mainFrame();
+    return frame.locator(`[data-friday-ref="${ref}"]`);
+  }
+  return within(page.mainFrame(), target);
+}
+
+function within(frame: Frame, target: PageTarget): Locator {
+  if (target.selector) return frame.locator(target.selector).first();
   if (target.text) {
     const name = target.text;
-    return page
+    return frame
       .getByRole('button', { name })
-      .or(page.getByRole('link', { name }))
-      .or(page.getByRole('textbox', { name }))
-      .or(page.getByLabel(name))
-      .or(page.getByPlaceholder(name))
-      .or(page.getByText(name))
+      .or(frame.getByRole('link', { name }))
+      .or(frame.getByRole('textbox', { name }))
+      .or(frame.getByLabel(name))
+      .or(frame.getByPlaceholder(name))
+      .or(frame.getByText(name))
       .first();
   }
   throw new Error('Say what to act on: a ref from the page, or its visible text');
 }
 
+/** Like locate, but a label or text not on the page itself is also looked for inside its iframes. */
+export async function find(page: Page, target: PageTarget): Promise<Locator> {
+  const main = locate(page, target);
+  if (target.ref || (await main.count()) > 0) return main;
+  for (const frame of page.frames().slice(1)) {
+    if (frame.isDetached()) continue;
+    const inFrame = within(frame, target);
+    if ((await inFrame.count().catch(() => 0)) > 0) return inFrame;
+  }
+  return main;
+}
+
 /** The page as Friday reads it: its text, and the things on it that can be clicked or typed in. */
 export async function snapshotOf(page: Page): Promise<PageSnapshot> {
-  const data = await page
+  const main = await read(page.mainFrame(), 'e', MAX_ELEMENTS);
+  const elements = [...main.elements];
+  const frames = new Map<string, Frame>();
+  // Payment and login forms often sit in iframes; list their fields too, with their own refs.
+  for (const [i, frame] of page.frames().slice(1).entries()) {
+    if (elements.length >= MAX_ELEMENTS || i >= 12 || frame.isDetached()) continue;
+    const prefix = `f${i + 1}e`;
+    const inner = await read(frame, prefix, MAX_ELEMENTS - elements.length);
+    if (inner.elements.length === 0) continue;
+    frames.set(prefix, frame);
+    elements.push(...inner.elements);
+  }
+  frameRefs.set(page, frames);
+  return {
+    url: page.url(),
+    title: await page.title().catch(() => ''),
+    text: main.text,
+    elements,
+  };
+}
+
+async function read(
+  frame: Frame,
+  prefix: string,
+  maxElements: number,
+): Promise<{ text: string; elements: PageElement[] }> {
+  return frame
     .evaluate(
-      ({ maxText, maxElements }) => {
+      ({ maxText, maxElements, prefix }) => {
         const selector =
           'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [role=textbox], [role=checkbox], [role=tab], [role=menuitem], [role=option], [role=listitem][tabindex], [contenteditable=true], [contenteditable=""]';
         const visible = (el: Element) => {
@@ -329,7 +399,7 @@ export async function snapshotOf(page: Page): Promise<PageSnapshot> {
           const label = labelOf(el);
           const role = roleOf(el);
           if (!label && role !== 'textbox') continue;
-          const ref = `e${++n}`;
+          const ref = `${prefix}${++n}`;
           el.setAttribute('data-friday-ref', ref);
           elements.push({ ref, role, label });
         }
@@ -337,8 +407,7 @@ export async function snapshotOf(page: Page): Promise<PageSnapshot> {
         const text = (document.body?.innerText ?? '').replace(/\n{3,}/g, '\n\n').trim();
         return { text: text.slice(0, maxText), elements };
       },
-      { maxText: MAX_TEXT, maxElements: MAX_ELEMENTS },
+      { maxText: MAX_TEXT, maxElements, prefix },
     )
     .catch(() => ({ text: '', elements: [] as PageElement[] }));
-  return { url: page.url(), title: await page.title().catch(() => ''), ...data };
 }

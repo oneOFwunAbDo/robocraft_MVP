@@ -32,6 +32,27 @@ function Settings() {
     onSuccess: () =>
       setNotice('Friday is looking over the business now. The report arrives in Chat.'),
   });
+  const watch = useQuery({ queryKey: ['inbox-watch'], queryFn: api.inboxWatch });
+  const setWatch = useMutation({
+    mutationFn: api.setInboxWatch,
+    onSuccess: (r) => {
+      queryClient.setQueryData(['inbox-watch'], r);
+      setNotice(
+        r.everyMinutes
+          ? `Friday checks your WhatsApp and email every ${r.everyMinutes} minutes.`
+          : 'Friday stopped watching your messages.',
+      );
+    },
+  });
+  const checkNow = useMutation({
+    mutationFn: api.checkInbox,
+    onSuccess: (r) =>
+      setNotice(
+        r.new > 0
+          ? `${r.new} new ${r.new === 1 ? 'message' : 'messages'}. Friday's note arrives in Chat.`
+          : 'Nothing new.',
+      ),
+  });
   const daily = useMutation({
     mutationFn: (enabled: boolean) => api.dailyReview(enabled, hour),
     onSuccess: (_, enabled) =>
@@ -81,6 +102,36 @@ function Settings() {
           </button>
           <button type="button" onClick={() => daily.mutate(false)} className="btn-quiet">
             Turn off
+          </button>
+        </div>
+      </Panel>
+
+      <Panel
+        title="New messages"
+        sub="Friday checks your WhatsApp and Gmail for unread messages and handles them the way you told it in setup."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            Check
+            <select
+              value={watch.data?.everyMinutes ?? 0}
+              onChange={(e) => setWatch.mutate(Number(e.target.value))}
+              disabled={!watch.data || setWatch.isPending}
+              className="field w-auto py-2"
+            >
+              <option value={0}>Never</option>
+              <option value={5}>Every 5 minutes</option>
+              <option value={15}>Every 15 minutes</option>
+              <option value={60}>Every hour</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => checkNow.mutate()}
+            disabled={!watch.data?.everyMinutes || checkNow.isPending}
+            className="btn-quiet"
+          >
+            {checkNow.isPending ? 'Checking…' : 'Check now'}
           </button>
         </div>
       </Panel>

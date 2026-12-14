@@ -398,3 +398,18 @@ model InboxWatch {
 
   @@map("inbox_watch")
 }
+
+/// A person who signs in with email and password. Owns one business (tenant) for now.
+model Account {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  /// The ids the account signs in as (AuthIdentity.userId / orgId).
+  authUserId   String   @unique @map("auth_user_id")
+  authOrgId    String   @map("auth_org_id")
+  businessName String   @map("business_name")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("account")
+}

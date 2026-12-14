@@ -9,6 +9,10 @@ export const AppConfig = z.object({
   DATABASE_URL: z.string().min(1),
   /** Comma-separated origins allowed to call the API from a browser. */
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  /** Signs session tokens for email/password accounts. Required in production. */
+  AUTH_SECRET: z.string().min(32).optional(),
+  /** Days a session lasts before signing in again. */
+  AUTH_SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   /** Shared secret the voice-worker uses to open brain sessions. */
   BRAIN_SERVICE_TOKEN: z.string().min(16).optional(),
   /** Run the outbox poller and job workers in this process. Off in tests, which drive them by hand. */
@@ -28,6 +32,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = AppConfig.safeParse(env);
   if (!parsed.success) {
     throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
+  }
+  if (parsed.data.NODE_ENV === 'production' && !parsed.data.AUTH_SECRET) {
+    throw new Error('Set AUTH_SECRET (32+ random characters) to sign sessions in production');
   }
   return parsed.data;
 }

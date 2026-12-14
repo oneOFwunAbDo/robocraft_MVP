@@ -1,7 +1,7 @@
 import { llm } from '@livekit/agents';
 import { describe, expect, it } from 'vitest';
 import { lastUserText } from './brain-llm.js';
-import { TextQueue } from './queue.js';
+import { TextQueue, TurnQueues } from './queue.js';
 
 describe('TextQueue', () => {
   it('delivers pushed text in order, before and after the reader starts, until ended', async () => {
@@ -30,5 +30,27 @@ describe('lastUserText', () => {
     ctx.addMessage({ role: 'assistant', content: 'on it' });
     expect(lastUserText(ctx)).toBe('order more boxes');
     expect(lastUserText(llm.ChatContext.empty())).toBe('');
+  });
+});
+
+describe('TurnQueues', () => {
+  it('keeps a turn that finished before anyone read it (the greeting race)', async () => {
+    const turns = new TurnQueues();
+    turns.push('greeting', 'Hi ');
+    turns.push('greeting', 'Omar.');
+    turns.finish('greeting');
+    let all = '';
+    for await (const t of turns.take('greeting')) all += t;
+    expect(all).toBe('Hi Omar.');
+    expect(turns.size).toBe(0);
+  });
+
+  it('forgets a turn once it is both taken and finished', () => {
+    const turns = new TurnQueues();
+    turns.take('t1');
+    turns.push('t1', 'x');
+    expect(turns.size).toBe(1);
+    turns.finish('t1');
+    expect(turns.size).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { BrainClient, socketUrl } from '@friday/api-client';
-import { TextQueue } from './queue.js';
+import { TurnQueues } from './queue.js';
 
 export interface Turn {
   readonly id: string;
@@ -13,7 +13,7 @@ export interface Turn {
  */
 export class BrainBridge {
   readonly #client: BrainClient;
-  readonly #turns = new Map<string, TextQueue>();
+  readonly #turns = new TurnQueues();
   readonly ready: Promise<void>;
 
   constructor(
@@ -24,33 +24,28 @@ export class BrainBridge {
     events: { onHangup(): void; onError(message: string): void },
   ) {
     this.#client = new BrainClient(socketUrl(coreUrl, '/brain', token), callSessionId, {
-      onDelta: (turnId, text) => this.#queue(turnId).push(text),
-      onDone: (turnId) => {
-        this.#queue(turnId).end();
-        this.#turns.delete(turnId);
-      },
+      onDelta: (turnId, text) => this.#turns.push(turnId, text),
+      onDone: (turnId) => this.#turns.finish(turnId),
       onError: (_code, message) => {
-        for (const q of this.#turns.values()) q.end();
+        this.#turns.endAll();
         events.onError(message);
       },
       onAction: (action) => {
         if (action === 'hangup') events.onHangup();
       },
-      onClose: () => {
-        for (const q of this.#turns.values()) q.end();
-      },
+      onClose: () => this.#turns.endAll(),
     });
     this.ready = this.#client.ready;
   }
 
   /** Core greets first, as soon as the line opens. */
   greeting(): AsyncIterable<string> {
-    return this.#queue('greeting');
+    return this.#turns.take('greeting');
   }
 
   turn(text: string): Turn {
     const id = this.#client.turn(text, this.lang);
-    const queue = this.#queue(id);
+    const queue = this.#turns.take(id);
     return {
       id,
       text: queue,
@@ -63,14 +58,5 @@ export class BrainBridge {
 
   close(): void {
     this.#client.close('hangup');
-  }
-
-  #queue(turnId: string): TextQueue {
-    let q = this.#turns.get(turnId);
-    if (!q) {
-      q = new TextQueue();
-      this.#turns.set(turnId, q);
-    }
-    return q;
   }
 }

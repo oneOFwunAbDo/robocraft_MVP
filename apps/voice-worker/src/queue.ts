@@ -34,3 +34,51 @@ export class TextQueue implements AsyncIterable<string> {
     }
   }
 }
+
+/**
+ * Per-turn queues. A turn's text is kept until someone takes it, even if the turn already
+ * finished: core can stream the whole greeting before the voice session is ready to speak.
+ */
+export class TurnQueues {
+  readonly #queues = new Map<string, TextQueue>();
+  readonly #taken = new Set<string>();
+
+  push(turnId: string, text: string): void {
+    this.#get(turnId).push(text);
+  }
+
+  finish(turnId: string): void {
+    this.#get(turnId).end();
+    if (this.#taken.has(turnId)) this.#forget(turnId);
+  }
+
+  /** The reader's queue for a turn; finished turns are handed over whole. */
+  take(turnId: string): TextQueue {
+    const q = this.#get(turnId);
+    this.#taken.add(turnId);
+    if (q.ended) this.#forget(turnId);
+    return q;
+  }
+
+  endAll(): void {
+    for (const q of this.#queues.values()) q.end();
+  }
+
+  get size(): number {
+    return this.#queues.size;
+  }
+
+  #get(turnId: string): TextQueue {
+    let q = this.#queues.get(turnId);
+    if (!q) {
+      q = new TextQueue();
+      this.#queues.set(turnId, q);
+    }
+    return q;
+  }
+
+  #forget(turnId: string): void {
+    this.#queues.delete(turnId);
+    this.#taken.delete(turnId);
+  }
+}

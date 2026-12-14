@@ -3,6 +3,8 @@ import type {
   CallJoinDto,
   InventoryDto,
   MeDto,
+  MemoryDto,
+  MemoryInput,
   MessageDto,
   OnboardingProgressDto,
   PurchaseOrderDto,
@@ -90,6 +92,13 @@ export function createApi(options: ApiOptions) {
   return {
     signUp: (body: SignUpBody) => call<SessionDto>('POST', '/auth/sign-up', body),
     signIn: (body: SignInBody) => call<SessionDto>('POST', '/auth/sign-in', body),
+    /** Swaps a valid session for a fresh one, so people who keep using Friday stay signed in. */
+    refreshSession: () => call<SessionDto>('POST', '/auth/refresh'),
+    memories: () => call<MemoryDto[]>('GET', '/memories'),
+    addMemory: (body: MemoryInput) => call<MemoryDto>('POST', '/memories', body),
+    editMemory: (id: string, body: MemoryInput) =>
+      call<MemoryDto>('PATCH', `/memories/${id}`, body),
+    forgetMemory: (id: string) => call<void>('DELETE', `/memories/${id}`),
     me: () => call<MeDto>('GET', '/me'),
     registerDevice: (body: RegisterDeviceBody) => call<void>('POST', '/me/devices', body),
     messages: (threadId: string) => call<MessageDto[]>('GET', `/threads/${threadId}/messages`),

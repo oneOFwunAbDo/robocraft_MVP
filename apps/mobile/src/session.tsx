@@ -1,3 +1,4 @@
+import { createApi } from '@friday/api-client';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
@@ -25,8 +26,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void (async () => {
-      setToken(await SecureStore.getItemAsync(TOKEN));
+      const saved = await SecureStore.getItemAsync(TOKEN);
+      setToken(saved);
       setReady(true);
+      // Renew on every open, so people who keep using Friday never sign in again.
+      if (!saved?.startsWith('fa1.')) return;
+      try {
+        const fresh = await createApi({ baseUrl: API_URL, getToken: () => saved }).refreshSession();
+        await SecureStore.setItemAsync(TOKEN, fresh.token);
+        setToken(fresh.token);
+      } catch (e) {
+        if ((e as { status?: number }).status === 401) {
+          await SecureStore.deleteItemAsync(TOKEN);
+          setToken(null);
+        }
+        // Offline or the server is down: keep the session and try next time.
+      }
     })();
   }, []);
 

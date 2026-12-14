@@ -413,3 +413,20 @@ model Account {
 
   @@map("account")
 }
+
+/// Things Friday remembers across sessions: preferences, corrections, people and how to reach
+/// them, how the owner likes things done. One fact per row, in plain words.
+model Memory {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  /// Who it came from (null: learned in the background).
+  memberId  String?  @map("member_id") @db.Uuid
+  text      String
+  /// "friday" when Friday saved it from a conversation, "owner" when typed in the app.
+  source    String   @default("friday")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([tenantId])
+  @@map("memory")
+}

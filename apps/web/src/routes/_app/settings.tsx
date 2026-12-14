@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Check } from 'lucide-react';
+import { Check, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { PageHeader } from '../../components/ui';
+import { VaultPanel } from '../../components/VaultPanel';
 import { api } from '../../lib/api';
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings });
@@ -13,6 +14,11 @@ function Settings() {
   const queryClient = useQueryClient();
   const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules });
   const audit = useQuery({ queryKey: ['audit'], queryFn: api.audit });
+  const routines = useQuery({ queryKey: ['routines'], queryFn: api.routines });
+  const stopRoutine = useMutation({
+    mutationFn: api.removeRoutine,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['routines'] }),
+  });
   const [hour, setHour] = useState(9);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['rules'] });
@@ -77,6 +83,35 @@ function Settings() {
             Turn off
           </button>
         </div>
+      </Panel>
+
+      <Panel
+        title="Routines"
+        sub='Ask Friday in chat, e.g. "every evening at 9, send me a summary of the day on WhatsApp".'
+      >
+        <ul className="space-y-2">
+          {routines.data?.length === 0 && <li className="text-sm text-muted">No routines yet.</li>}
+          {routines.data?.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 rounded-xl bg-sunk p-3 text-sm">
+              <span className="min-w-0 flex-1" dir="auto">
+                <span className="font-medium">{r.title}</span>
+                <span className="ms-2 text-muted">{r.when}</span>
+              </span>
+              <button
+                type="button"
+                aria-label={`Stop ${r.title}`}
+                onClick={() => stopRoutine.mutate(r.id)}
+                className="btn-quiet p-2"
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      <Panel title="Cards and logins" sub="What Friday may pay with and sign in to on your behalf.">
+        <VaultPanel />
       </Panel>
 
       <Panel

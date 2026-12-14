@@ -48,7 +48,7 @@ export function buildComposition(
     // No key: the offline demo model, so the app still works end to end.
     defaults.llm = [{ adapterId: 'demo' }];
   }
-  // Computer use: on Windows (or WSL), Friday drives Edge and the desktop by default.
+  // Computer use: on Windows (or WSL), Friday drives Chrome (or Edge) and the desktop by default.
   // FRIDAY_COMPUTER_USE=off turns it off; FRIDAY__BROWSER__* and FRIDAY__DESKTOP__* override it.
   if (env.FRIDAY_COMPUTER_USE !== 'off' && config.NODE_ENV !== 'test') {
     const powershell = env.FRIDAY_POWERSHELL ?? 'powershell.exe';
@@ -56,7 +56,7 @@ export function buildComposition(
       defaults.desktop = [{ adapterId: 'windows', config: { powershell } }];
       if (onPath('ffmpeg', env))
         defaults.speech = [{ adapterId: 'windows', config: { powershell } }];
-      if (canRead(EDGE_WSL))
+      if (WINDOWS_BROWSERS.some(canRead))
         defaults.browser = [{ adapterId: 'playwright', config: { mode: 'windows' } }];
     }
   }
@@ -83,7 +83,11 @@ export function buildComposition(
   };
 }
 
-const EDGE_WSL = '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const WINDOWS_BROWSERS = [
+  '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+];
 
 function canRead(file: string): boolean {
   try {

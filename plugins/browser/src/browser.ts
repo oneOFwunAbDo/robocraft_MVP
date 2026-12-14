@@ -14,13 +14,13 @@ const run = promisify(execFile);
 
 export interface BrowserOptions {
   /**
-   * windows: Edge on the Windows desktop, reached over CDP (from WSL, with mirrored networking).
+   * windows: Chrome (or Edge if Chrome isn't installed) on the Windows desktop, reached over CDP (from WSL, with mirrored networking).
    * local: a Chromium-family browser on this machine.
    */
   readonly mode: 'windows' | 'local';
   /** CDP port for windows mode. */
   readonly port: number;
-  /** Browser executable. Defaults to Edge on Windows. */
+  /** Browser executable. Defaults to Chrome on Windows, then Edge. */
   readonly executable?: string;
   /** Profile folder Friday's logins live in (a Windows path in windows mode). */
   readonly profileDir?: string;
@@ -28,7 +28,11 @@ export interface BrowserOptions {
   readonly logger: Logger;
 }
 
-const EDGE_WSL = '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const WINDOWS_BROWSERS = [
+  '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+];
 const MAX_TEXT = 6000;
 const MAX_ELEMENTS = 120;
 
@@ -197,9 +201,10 @@ export class PlaywrightBrowser implements BrowserPort {
   async #windows(): Promise<BrowserContext> {
     const endpoint = `http://127.0.0.1:${this.options.port}`;
     if (!(await reachable(endpoint))) {
-      const exe = this.options.executable ?? EDGE_WSL;
-      if (!existsSync(exe)) throw new Error(`No browser found at ${exe}`);
-      const profile = this.options.profileDir ?? (await windowsProfileDir());
+      const exe = this.options.executable ?? WINDOWS_BROWSERS.find((p) => existsSync(p));
+      if (!exe || !existsSync(exe))
+        throw new Error(`No browser found${exe ? ` at ${exe}` : ': install Google Chrome'}`);
+      const profile = this.options.profileDir ?? (await windowsProfileDir(exe));
       this.options.logger.info('Starting the browser', { exe, profile });
       spawn(
         exe,
@@ -238,9 +243,10 @@ async function reachable(endpoint: string): Promise<boolean> {
   }
 }
 
-async function windowsProfileDir(): Promise<string> {
+/** Friday's own profile, one per browser (Chrome and Edge can't share one). */
+async function windowsProfileDir(exe: string): Promise<string> {
   const { stdout } = await run('cmd.exe', ['/c', 'echo %LOCALAPPDATA%'], { cwd: '/mnt/c' });
-  return `${stdout.trim()}\\Friday\\browser`;
+  return `${stdout.trim()}\\Friday\\${/msedge/i.test(exe) ? 'browser' : 'chrome'}`;
 }
 
 export function normalizeUrl(url: string): string {

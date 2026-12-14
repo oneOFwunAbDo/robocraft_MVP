@@ -107,6 +107,10 @@ export function createApi(options: ApiOptions) {
     dailyReview: (enabled: boolean, hour: number) =>
       call<void>('POST', '/autonomy/daily-review', { enabled, hour }),
     routines: () => call<RoutineDto[]>('GET', '/autonomy/routines'),
+    inboxWatch: () => call<{ everyMinutes: number | null }>('GET', '/autonomy/inbox-watch'),
+    setInboxWatch: (everyMinutes: number) =>
+      call<{ everyMinutes: number | null }>('POST', '/autonomy/inbox-watch', { everyMinutes }),
+    checkInbox: () => call<{ new: number }>('POST', '/autonomy/inbox-watch/check'),
     removeRoutine: (id: string) => call<void>('DELETE', `/autonomy/routines/${id}`),
     vault: () => call<VaultEntryDto[]>('GET', '/vault'),
     addToVault: (entry: VaultEntryInput) => call<VaultEntryDto>('POST', '/vault', entry),

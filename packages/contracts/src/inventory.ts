@@ -16,6 +16,8 @@ export const StockItemDto = z.object({
   reorderPoint: z.number(),
   targetLevel: z.number(),
   supplier: z.string().nullable(),
+  /** Where purchase orders for this item are sent. */
+  supplierEmail: z.string().nullable(),
   unitCost: z.number().nullable(),
   deliveryDays: z.number().int().nullable(),
   notes: z.string().nullable(),
@@ -35,6 +37,10 @@ export const StockItemInput = z.object({
   reorderPoint: qty.optional(),
   targetLevel: qty.optional(),
   supplier: z.string().trim().max(80).nullable().optional(),
+  supplierEmail: z
+    .union([z.email().max(200), z.literal('')])
+    .nullable()
+    .optional(),
   unitCost: z.number().min(0).max(10_000_000).nullable().optional(),
   deliveryDays: z.number().int().min(0).max(365).nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
@@ -59,6 +65,8 @@ export const PurchaseOrderDto = z.object({
   currency: z.string(),
   supplier: z.string(),
   reference: z.string().nullable(),
+  /** Where the sent order can be checked (the email in a mailbox), if there is one. */
+  link: z.string().nullable(),
   eta: z.string().nullable(),
   state: PurchaseOrderState,
   placedBy: z.string(),

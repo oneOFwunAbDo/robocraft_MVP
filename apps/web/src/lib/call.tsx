@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { api } from './api';
+import { LiveKitCall } from './livekit-call';
 import { useServerEvents, wsUrl } from './realtime';
 import { getToken } from './session';
 import { canListen, type Listener, listen, Speaker } from './speech';
@@ -72,6 +73,7 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
   const [state, setState] = useState<CallState>(idle);
   const queryClient = useQueryClient();
   const brain = useRef<BrainClient | null>(null);
+  const livekit = useRef<LiveKitCall | null>(null);
   const listener = useRef<Listener | null>(null);
   const speaker = useRef(new Speaker(lang));
   const patch = useCallback((p: Partial<CallState>) => setState((s) => ({ ...s, ...p })), []);
@@ -91,12 +93,18 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
     speaker.current.stop();
     brain.current?.close();
     brain.current = null;
+    void livekit.current?.disconnect();
+    livekit.current = null;
   }, []);
 
   useEffect(() => teardown, [teardown]);
 
   const sendTurn = useCallback(
     (text: string) => {
+      if (livekit.current) {
+        void livekit.current.say(text);
+        return;
+      }
       const b = brain.current;
       if (!b?.open) return;
       const turnId = b.turn(text, lang);
@@ -107,6 +115,38 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
 
   const connect = useCallback(
     (join: CallJoinDto) => {
+      if (join.mode === 'livekit' && join.livekit) {
+        const segments = new Map<string, number>();
+        const call = new LiveKitCall({
+          onSegment: ({ id, who, text, final }) => {
+            if (!text.trim()) return;
+            if (who === 'you' && !final) {
+              patch({ interim: text });
+              return;
+            }
+            setState((s) => {
+              const lineId = segments.get(id);
+              const line = { id: lineId ?? nextId(), who, text, turnId: id };
+              if (lineId === undefined) segments.set(id, line.id);
+              const lines =
+                lineId === undefined
+                  ? [...s.lines, line]
+                  : s.lines.map((l) => (l.id === lineId ? line : l));
+              return { ...s, lines, ...(who === 'you' ? { interim: '' } : {}) };
+            });
+          },
+          onAgentState: (agent) => patch({ speaking: agent === 'speaking' }),
+          onEnded: () => patch({ listening: false }),
+        });
+        livekit.current = call;
+        call
+          .connect(join.livekit.url, join.livekit.token)
+          .then(() => patch({ phase: 'live', listening: true }))
+          .catch((error: unknown) =>
+            patch({ phase: 'ended', note: `Couldn't join the call: ${String(error)}` }),
+          );
+        return;
+      }
       if (join.mode !== 'browser') {
         patch({ phase: 'live', note: 'This call is on your phone. Answer it in the Friday app.' });
         return;

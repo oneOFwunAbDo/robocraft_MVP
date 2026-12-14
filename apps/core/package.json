@@ -24,6 +24,7 @@
     "@friday/plugin-llm-claude-code": "workspace:*",
     "@friday/plugin-llm-demo": "workspace:*",
     "@friday/plugin-mail-smtp": "workspace:*",
+    "@friday/plugin-media-livekit": "workspace:*",
     "@friday/plugin-open-data": "workspace:*",
     "@friday/plugin-push-fcm": "workspace:*",
     "@friday/plugin-queue-pgboss": "workspace:*",

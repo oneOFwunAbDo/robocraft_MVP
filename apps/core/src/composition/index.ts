@@ -8,6 +8,7 @@ import llmAnthropic from '@friday/plugin-llm-anthropic';
 import llmClaudeCode from '@friday/plugin-llm-claude-code';
 import llmDemo from '@friday/plugin-llm-demo';
 import mailSmtp from '@friday/plugin-mail-smtp';
+import mediaLivekit from '@friday/plugin-media-livekit';
 import openData from '@friday/plugin-open-data';
 import pushFcm from '@friday/plugin-push-fcm';
 import queuePgboss from '@friday/plugin-queue-pgboss';
@@ -60,6 +61,21 @@ export function buildComposition(
         defaults.browser = [{ adapterId: 'playwright', config: { mode: 'windows' } }];
     }
   }
+  // Calls over LiveKit (with the voice-worker running) when its keys and the brain token are set;
+  // otherwise calls use the browser's own speech.
+  if (env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.BRAIN_SERVICE_TOKEN) {
+    defaults.media = [
+      {
+        adapterId: 'livekit',
+        config: {
+          url: env.LIVEKIT_URL,
+          apiKey: env.LIVEKIT_API_KEY,
+          apiSecret: env.LIVEKIT_API_SECRET,
+          agentName: env.FRIDAY_AGENT_NAME ?? 'friday',
+        },
+      },
+    ];
+  }
   // Phones ring through push, so ringing is on whenever push is configured (FRIDAY__PUSH__*).
   if (env.FRIDAY__PUSH__ADAPTER) defaults.ring = [{ adapterId: 'push' }];
 
@@ -72,6 +88,7 @@ export function buildComposition(
       llmClaudeCode,
       llmDemo,
       mailSmtp,
+      mediaLivekit,
       openData,
       pushFcm,
       queuePgboss,

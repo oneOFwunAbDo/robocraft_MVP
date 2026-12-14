@@ -56,6 +56,11 @@ const toTarget = (t: { ref?: string | undefined; text?: string | undefined }): P
   ...(t.ref ? { ref: t.ref } : {}),
   ...(t.text ? { text: t.text } : {}),
 });
+/** Buttons that complete a purchase or payment: they need the money approval, not a plain click. */
+export const spendsMoney = (label: string) =>
+  /\b(pay|place (your )?order|buy|purchase|complete (order|purchase|payment)|confirm (order|payment|purchase)|subscribe|donate)\b|ادفع|دفع|اشتر|شراء|تأكيد الطلب/i.test(
+    label,
+  );
 const quote = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 const browserTools = [
@@ -90,8 +95,37 @@ const browserTools = [
     requires: [BrowserPort],
     input: target,
     output: page,
-    run: async (t, ctx) => view(await (await ctx.port(BrowserPort)).click(toTarget(t))),
+    run: async (t, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      const [label = ''] = t.ref ? await browser.texts(toTarget(t), 1) : [];
+      if (spendsMoney(`${t.text ?? ''} ${label}`))
+        throw new Error(
+          'That button spends money. Use browser.purchase with the amount, so the owner approves it first.',
+        );
+      return view(await browser.click(toTarget(t)));
+    },
     describe: async (t) => `Click "${t.text ?? t.ref}" in the browser`,
+  }),
+  defineTool({
+    id: 'browser.purchase',
+    description:
+      'Press the final button that spends money on a website (Place order, Pay, Buy now, Subscribe) after the cart and checkout are filled in. Give the exact total shown on the page. The owner approves the amount first. To enter a saved card, use browser.pay instead.',
+    risk: 'T2_FINANCIAL',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      button: target,
+      merchant: z.string().min(2).max(80).describe('The shop or site, e.g. "Amazon"'),
+      amount: z.number().positive().describe('The total shown on the page'),
+      currency: z.string().length(3).describe('ISO code, e.g. USD or JOD'),
+      what: z.string().min(2).max(200).describe('What is being bought'),
+    }),
+    output: page,
+    spend: async ({ amount, currency }) => ({ amount, currency: currency.toUpperCase() }),
+    run: async ({ button }, ctx) =>
+      view(await (await ctx.port(BrowserPort)).click(toTarget(button))),
+    describe: async ({ merchant, amount, currency, what }) =>
+      `Buy ${quote(what, 80)} from ${merchant} for ${amount} ${currency.toUpperCase()}`,
   }),
   defineTool({
     id: 'browser.type',

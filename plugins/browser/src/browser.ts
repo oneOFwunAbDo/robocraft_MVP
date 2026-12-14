@@ -225,6 +225,13 @@ export class PlaywrightBrowser implements BrowserPort {
       if (!exe || !existsSync(exe))
         throw new Error(`No browser found${exe ? ` at ${exe}` : ': install Google Chrome'}`);
       const profile = this.options.profileDir ?? (await windowsProfileDir(exe));
+      // Already running (just busy)? Starting it again would only open a blank tab in it.
+      if (await profileInUse(profile)) {
+        if (await waitReachable(endpoint, 20_000)) return this.#attach(endpoint);
+        throw new Error(
+          "Friday's browser window is open but not answering. Ask the owner to close that window, then try again.",
+        );
+      }
       this.options.logger.info('Starting the browser', { exe, profile });
       spawn(
         exe,
@@ -234,17 +241,16 @@ export class PlaywrightBrowser implements BrowserPort {
           '--no-first-run',
           '--no-default-browser-check',
           ...(this.options.headless ? ['--headless=new'] : []),
-          'about:blank',
         ],
         { detached: true, stdio: 'ignore' },
       ).unref();
-      const deadline = Date.now() + 20_000;
-      while (!(await reachable(endpoint))) {
-        if (Date.now() > deadline)
-          throw new Error(`The browser didn't open its debugging port ${this.options.port}`);
-        await new Promise((r) => setTimeout(r, 400));
-      }
+      if (!(await waitReachable(endpoint, 20_000)))
+        throw new Error(`The browser didn't open its debugging port ${this.options.port}`);
     }
+    return this.#attach(endpoint);
+  }
+
+  async #attach(endpoint: string): Promise<BrowserContext> {
     const browser = await chromium.connectOverCDP(endpoint);
     browser.on('disconnected', () => {
       this.#context = null;
@@ -254,9 +260,33 @@ export class PlaywrightBrowser implements BrowserPort {
   }
 }
 
+async function waitReachable(endpoint: string, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await reachable(endpoint)) return true;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return false;
+}
+
+/** Whether a browser is already running on this profile (Windows), found by its command line. */
+async function profileInUse(windowsDir: string): Promise<boolean> {
+  const dir = windowsDir.replace(/'/g, "''");
+  const script = `@(Get-CimInstance Win32_Process -Filter "name='chrome.exe' or name='msedge.exe'" | Where-Object { $_.CommandLine -like '*--user-data-dir=${dir}*' }).Count`;
+  try {
+    const { stdout } = await run('powershell.exe', ['-NoProfile', '-Command', script], {
+      timeout: 15_000,
+    });
+    return Number(stdout.trim()) > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function reachable(endpoint: string): Promise<boolean> {
   try {
-    const r = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(1500) });
+    // A busy browser can take a few seconds to answer.
+    const r = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(5000) });
     return r.ok;
   } catch {
     return false;

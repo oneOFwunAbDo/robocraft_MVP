@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import viteReact from '@vitejs/plugin-react';
@@ -9,6 +10,7 @@ const onWindowsDrive = /^\/mnt\/[a-z]\//.test(process.cwd());
 // SPA mode: the web app is a client of the core API and has no server logic of its own.
 export default defineConfig({
   plugins: [tanstackStart({ spa: { enabled: true } }), viteReact(), tailwindcss()],
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
     strictPort: true,

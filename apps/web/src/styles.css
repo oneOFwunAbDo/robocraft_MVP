@@ -1,62 +1,118 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
 @import "@fontsource-variable/readex-pro";
 
-/*
- * Friday's look: Amman limestone paper, ballpoint-navy ink, and Bic-blue for the one thing that
- * matters on a screen (approving is signing in blue ink). Taxi yellow means only "this needs you".
- */
-@theme {
-  --font-sans: "Readex Pro Variable", ui-sans-serif, system-ui, sans-serif;
+@custom-variant dark (&:is(.dark *));
 
-  --color-paper: #e9ece8;
-  --color-card: #f7f8f5;
-  --color-sunk: #dfe3de;
-  --color-ink: #14213d;
-  --color-muted: #59627a;
-  --color-line: #cfd5cf;
-  --color-accent: #2541b2;
-  --color-accent-ink: #ffffff;
-  --color-signal: #f2b705;
-  --color-signal-ink: #14213d;
-  --color-good: #1f7a4d;
-  --color-bad: #c2362f;
-  --color-night: #0e1526;
-  --color-night-2: #16203a;
+/*
+ * Friday's look: one dark theme, flat surfaces, thin borders, no gradients. White is the primary
+ * action; blue is Friday's ink (focus, links, signing); amber only ever means "this needs you".
+ */
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+
+  --background: oklch(0.145 0.004 286);
+  --foreground: oklch(0.967 0.001 286);
+  --card: oklch(0.178 0.004 286);
+  --card-foreground: oklch(0.967 0.001 286);
+  --popover: oklch(0.19 0.004 286);
+  --popover-foreground: oklch(0.967 0.001 286);
+  --primary: oklch(0.967 0.001 286);
+  --primary-foreground: oklch(0.18 0.004 286);
+  --secondary: oklch(0.235 0.005 286);
+  --secondary-foreground: oklch(0.967 0.001 286);
+  --muted: oklch(0.235 0.005 286);
+  --muted-foreground: oklch(0.705 0.012 286);
+  --accent: oklch(0.255 0.006 286);
+  --accent-foreground: oklch(0.967 0.001 286);
+  --destructive: oklch(0.66 0.19 23);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.62 0.17 259);
+
+  --brand: oklch(0.65 0.17 259);
+  --brand-foreground: oklch(0.985 0 0);
+  --success: oklch(0.72 0.15 155);
+  --warning: oklch(0.8 0.15 80);
+  --warning-foreground: oklch(0.2 0.03 80);
+
+  --chart-1: oklch(0.65 0.17 259);
+  --chart-2: oklch(0.72 0.15 155);
+  --chart-3: oklch(0.8 0.15 80);
+  --chart-4: oklch(0.66 0.19 23);
+  --chart-5: oklch(0.705 0.012 286);
+
+  --sidebar: oklch(0.16 0.004 286);
+  --sidebar-foreground: oklch(0.967 0.001 286);
+  --sidebar-primary: oklch(0.967 0.001 286);
+  --sidebar-primary-foreground: oklch(0.18 0.004 286);
+  --sidebar-accent: oklch(0.225 0.005 286);
+  --sidebar-accent-foreground: oklch(0.967 0.001 286);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.17 259);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", "Readex Pro Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-
-  --animate-rise: rise 280ms var(--ease-out) both;
-  --animate-fade: fade 200ms var(--ease-out) both;
+  --animate-rise: rise 240ms var(--ease-out) both;
   --animate-ring: ring 1.2s var(--ease-in-out) infinite;
   --animate-breathe: breathe 2.4s var(--ease-in-out) infinite;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-paper: #0e1526;
-    --color-card: #16203a;
-    --color-sunk: #0a1020;
-    --color-ink: #e6e9e4;
-    --color-muted: #96a0b5;
-    --color-line: #26314f;
-    --color-accent: #7c96ff;
-    --color-accent-ink: #0e1526;
-    --color-good: #4cc38a;
-    --color-bad: #ff6b5e;
-  }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-}
-@keyframes fade {
-  from {
-    opacity: 0;
+    transform: translateY(6px);
   }
 }
 @keyframes ring {
@@ -87,78 +143,19 @@
   }
 }
 
-html {
-  -webkit-tap-highlight-color: transparent;
-  text-size-adjust: 100%;
-}
-html,
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-}
-::selection {
-  background: color-mix(in oklab, var(--color-accent) 25%, transparent);
-}
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-/* Buttons press in, quickly. Hover only where there is a real pointer. */
-@utility press {
-  transition:
-    transform 140ms var(--ease-out),
-    background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
-    color 160ms var(--ease-out),
-    opacity 160ms var(--ease-out);
-  &:active:not(:disabled) {
-    transform: scale(0.97);
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
   }
-}
-@utility btn {
-  @apply press inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-medium select-none;
-}
-@utility btn-primary {
-  @apply btn bg-accent text-accent-ink;
-}
-@utility btn-ink {
-  @apply btn bg-ink text-paper;
-}
-@utility btn-quiet {
-  @apply btn border border-line bg-card text-ink;
-}
-@utility field {
-  @apply w-full rounded-xl border border-line bg-card px-3.5 py-2.5 text-base text-ink;
-  transition:
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
-  &::placeholder {
-    color: color-mix(in oklab, var(--color-muted) 75%, transparent);
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
   }
-  &:focus {
-    outline: none;
-    border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
-  }
-}
-@utility surface {
-  @apply rounded-2xl border border-line bg-card;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-primary:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-accent) 88%, black);
-  }
-  .btn-quiet:hover:not(:disabled) {
-    border-color: color-mix(in oklab, var(--color-ink) 30%, var(--color-line));
-  }
-  .btn-ink:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-ink) 85%, var(--color-accent));
+  ::selection {
+    background: color-mix(in oklab, var(--brand) 35%, transparent);
   }
 }
 

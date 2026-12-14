@@ -69,6 +69,8 @@ Without internet, set `FRIDAY__LLM__ADAPTER=demo` and `FRIDAY__SUPPLIER__ADAPTER
 ## Optional extras
 
 - **Computer use (Windows/WSL).** Friday can drive Chrome (its own profile; Edge if Chrome is missing), WhatsApp Web (scan the QR code once), Gmail/Outlook webmail and Windows apps, and send WhatsApp voice notes. It turns on by default when `powershell.exe` is reachable, and `FRIDAY_COMPUTER_USE=off` turns it off.
+- **Voice calls (LiveKit).** Put `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` and a `BRAIN_SERVICE_TOKEN` in `.env`. `pnpm dev` then also starts the voice worker, and "Call Friday" becomes a real two-way call: Deepgram listens and Cartesia speaks, both through LiveKit Inference.
+- **Messages, routines and the vault.** In Settings, choose how often Friday checks WhatsApp and Gmail for new messages, see the routines you set up in chat ("every evening at 9, send me a summary on WhatsApp"), and save cards and logins Friday may use. Secrets are stored encrypted and never shown to the model; every payment waits for your hold-to-sign.
 - **The Android app** (`apps/mobile`, Expo development build):
 
   ```sh
@@ -91,8 +93,10 @@ pnpm e2e          # browser tests of the demo story (Playwright)
 | Path                                         | What                                                                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `apps/core`                                  | NestJS core: agent runtime, policy gate, approvals and escalation, inventory, onboarding, calls, scheduled reviews |
-| `apps/web`                                   | Web app: chat, approvals, stock, first day, settings, browser calls                                                |
+| `apps/web`                                   | Web app (shadcn/ui): chat, approvals, stock, first day, settings, calls                                            |
 | `apps/mobile`                                | Android app (Expo)                                                                                                 |
+| `apps/voice-worker`                          | LiveKit voice agent: Deepgram and Cartesia for speech, core as the brain                                           |
+| `plugins/media-livekit`                      | Starts LiveKit call rooms and sends the voice agent in                                                             |
 | `packages/contracts`                         | Zod schemas shared by every app                                                                                    |
 | `packages/adapter-kit`                       | Ports, `definePlugin` / `defineAdapter` / `defineTool`, resolver, decorators                                       |
 | `packages/test-kit`                          | In-memory fakes for every port, and contract tests                                                                 |

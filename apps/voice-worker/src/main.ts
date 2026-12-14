@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { VOICE_SPEED } from '@friday/contracts';
 import {
   cli,
   defineAgent,
@@ -45,7 +46,18 @@ export default defineAgent({
       left = true;
       ctx.shutdown('friday hung up');
     };
+    // Core sends the business's speaking pace on open and whenever it changes (brain.voice).
+    const tts = new inference.TTS({
+      model: TTS_MODEL,
+      voice: TTS_VOICE,
+      language: lang,
+      modelOptions: { speed: VOICE_SPEED.default },
+    });
     const brain = new BrainBridge(CORE_URL, token, meta.callSessionId, lang, {
+      onVoice: (speed) => {
+        tts.updateOptions({ modelOptions: { speed } });
+        console.log(`[call ${meta.callSessionId?.slice(0, 8)}] speaking at ${speed}x`);
+      },
       // Friday ended the call: leave once the goodbye has been spoken (or after 15s at most).
       onHangup: () => {
         hangingUp = true;
@@ -58,7 +70,7 @@ export default defineAgent({
 
     const session = new voice.AgentSession({
       stt: new inference.STT({ model: STT_MODEL, language: lang }),
-      tts: new inference.TTS({ model: TTS_MODEL, voice: TTS_VOICE, language: lang }),
+      tts,
       llm: new BrainLLM(brain),
     });
     const started = Date.now();

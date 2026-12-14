@@ -17,6 +17,8 @@ import { BrainHandler } from './calls/brain.handler.js';
 import { CallsController } from './calls/calls.controller.js';
 import { CallsRepository } from './calls/calls.repository.js';
 import { CallsService } from './calls/calls.service.js';
+import { VoiceSettingsController } from './calls/voice-settings.controller.js';
+import { VoiceSettingsService } from './calls/voice-settings.service.js';
 import { ChatHandler } from './conversation/chat.handler.js';
 import { ConversationController } from './conversation/conversation.controller.js';
 import { ConversationRepository } from './conversation/conversation.repository.js';
@@ -130,8 +132,8 @@ export class OnboardingModule {}
     ConversationModule,
     NotificationsModule,
   ],
-  controllers: [CallsController],
-  providers: [CallsRepository, CallsService, BrainHandler],
+  controllers: [CallsController, VoiceSettingsController],
+  providers: [CallsRepository, CallsService, BrainHandler, VoiceSettingsService],
   exports: [CallsService, BrainHandler],
 })
 export class CallsModule {}

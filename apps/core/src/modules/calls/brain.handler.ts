@@ -8,6 +8,7 @@ import { AgentRuntime } from '../agent/agent-runtime.service.js';
 import { AuthService } from '../tenancy/auth.guard.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { CallsService } from './calls.service.js';
+import { VoiceSettingsService } from './voice-settings.service.js';
 
 const safeEqual = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -26,6 +27,7 @@ export class BrainHandler {
     private readonly auth: AuthService,
     private readonly tenancy: TenancyService,
     private readonly tenant: TenantContext,
+    private readonly voice: VoiceSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -42,6 +44,8 @@ export class BrainHandler {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(m));
     };
     let session: { callSessionId: string; tenantId: string; memberId: string } | null = null;
+    let stopVoice: (() => void) | null = null;
+    socket.on('close', () => stopVoice?.());
     let turn: AbortController | null = null;
     let chain = Promise.resolve();
 
@@ -115,6 +119,16 @@ export class BrainHandler {
         }
         session = { callSessionId: call.id, tenantId: call.tenantId, memberId: call.memberId };
         const member = await this.tenancy.member(call.tenantId, call.memberId);
+        // Speak at the business's pace from the first word, and follow changes made mid-call.
+        const { speed } = await this.tenant.run(
+          { tenantId: call.tenantId, memberId: call.memberId },
+          () => this.voice.get(),
+        );
+        send({ type: 'brain.voice', speed });
+        stopVoice?.();
+        stopVoice = this.voice.listen(call.tenantId, (next) =>
+          send({ type: 'brain.voice', speed: next }),
+        );
         run(
           'greeting',
           call.direction === 'outbound'

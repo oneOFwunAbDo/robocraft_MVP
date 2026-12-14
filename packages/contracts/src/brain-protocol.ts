@@ -39,5 +39,7 @@ export const CoreToWorker = z.discriminatedUnion('type', [
     message: z.string(),
     retryable: z.boolean(),
   }),
+  /** How fast to speak, sent when the call opens and whenever it changes. */
+  z.object({ type: z.literal('brain.voice'), speed: z.number().min(0.5).max(2) }),
 ]);
 export type CoreToWorker = z.infer<typeof CoreToWorker>;

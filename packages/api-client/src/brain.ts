@@ -11,6 +11,8 @@ export interface BrainHandlers {
     action: 'hangup' | 'transfer' | 'show-confirmation',
     data?: Record<string, unknown>,
   ): void;
+  /** How fast to speak (1 is the voice's natural pace). */
+  onVoice?(speed: number): void;
   onClose?(): void;
 }
 
@@ -53,6 +55,7 @@ export class BrainClient {
         if (this.#current === m.turnId) this.#current = null;
         handlers.onDone?.(m.turnId);
       } else if (m.type === 'brain.error') handlers.onError?.(m.code, m.message, m.retryable);
+      else if (m.type === 'brain.voice') handlers.onVoice?.(m.speed);
       else handlers.onAction?.(m.action, m.data);
     };
     this.#ws.onclose = () => handlers.onClose?.();

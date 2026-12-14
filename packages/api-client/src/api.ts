@@ -17,6 +17,7 @@ import type {
   StockItemPatch,
   VaultEntryDto,
   VaultEntryInput,
+  VoiceSettings,
 } from '@friday/contracts';
 
 /** Work Friday does on a schedule the owner asked for. */
@@ -99,6 +100,8 @@ export function createApi(options: ApiOptions) {
     editMemory: (id: string, body: MemoryInput) =>
       call<MemoryDto>('PATCH', `/memories/${id}`, body),
     forgetMemory: (id: string) => call<void>('DELETE', `/memories/${id}`),
+    voiceSettings: () => call<VoiceSettings>('GET', '/settings/voice'),
+    setVoiceSettings: (body: VoiceSettings) => call<VoiceSettings>('PUT', '/settings/voice', body),
     me: () => call<MeDto>('GET', '/me'),
     registerDevice: (body: RegisterDeviceBody) => call<void>('POST', '/me/devices', body),
     messages: (threadId: string) => call<MessageDto[]>('GET', `/threads/${threadId}/messages`),

@@ -314,6 +314,19 @@ async function settle(page: Page): Promise<void> {
 /** Finds the target: a snapshot ref, a CSS selector, or the visible text or label. */
 /** Frames whose elements the last snapshot labelled, by ref prefix ("f2e" → that iframe). */
 const frameRefs = new WeakMap<Page, Map<string, Frame>>();
+/** Each iframe keeps its prefix for as long as it lives, so its refs stay stable. */
+const prefixes = new WeakMap<Frame, string>();
+const prefixCount = new WeakMap<Page, number>();
+
+function framePrefix(page: Page, frame: Frame): string {
+  const known = prefixes.get(frame);
+  if (known) return known;
+  const n = (prefixCount.get(page) ?? 0) + 1;
+  prefixCount.set(page, n);
+  const prefix = `f${n}e`;
+  prefixes.set(frame, prefix);
+  return prefix;
+}
 
 export function locate(page: Page, target: PageTarget): Locator {
   if (target.ref) {
@@ -357,12 +370,12 @@ export async function find(page: Page, target: PageTarget): Promise<Locator> {
 export async function snapshotOf(page: Page): Promise<PageSnapshot> {
   const main = await read(page.mainFrame(), 'e', MAX_ELEMENTS);
   const elements = [...main.elements];
-  const frames = new Map<string, Frame>();
+  const frames = frameRefs.get(page) ?? new Map<string, Frame>();
   const texts = [main.text];
   // Payment and login forms often sit in iframes; list their fields too, with their own refs.
   for (const [i, frame] of page.frames().slice(1).entries()) {
     if (elements.length >= MAX_ELEMENTS || i >= 12 || frame.isDetached()) continue;
-    const prefix = `f${i + 1}e`;
+    const prefix = framePrefix(page, frame);
     const inner = await read(frame, prefix, MAX_ELEMENTS - elements.length);
     if (inner.elements.length === 0) continue;
     frames.set(prefix, frame);
@@ -432,14 +445,24 @@ async function read(
           return text.replace(/\s+/g, ' ').trim().slice(0, 80);
         };
         const elements: { ref: string; role: string; label: string }[] = [];
-        let n = 0;
+        // Refs stay the same across snapshots, so a ref read before typing still points at
+        // the same button after the page re-renders around it.
+        const numberOf = (ref: string | null) =>
+          ref?.startsWith(prefix) ? Number(ref.slice(prefix.length)) || 0 : 0;
+        let n = Math.max(
+          0,
+          ...Array.from(document.querySelectorAll('[data-friday-ref]')).map((el) =>
+            numberOf(el.getAttribute('data-friday-ref')),
+          ),
+        );
         for (const el of Array.from(document.querySelectorAll(selector))) {
           if (elements.length >= maxElements) break;
           if (!visible(el)) continue;
           const label = labelOf(el);
           const role = roleOf(el);
           if (!label && role !== 'textbox') continue;
-          const ref = `${prefix}${++n}`;
+          const kept = el.getAttribute('data-friday-ref');
+          const ref = kept?.startsWith(prefix) ? kept : `${prefix}${++n}`;
           el.setAttribute('data-friday-ref', ref);
           elements.push({ ref, role, label });
         }

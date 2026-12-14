@@ -1,10 +1,11 @@
 import { BrainClient } from '@friday/api-client';
 import type { ApprovalDto, CallJoinDto } from '@friday/contracts';
+import { AndroidAudioTypePresets, AudioSession } from '@livekit/react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import * as Speech from 'expo-speech';
-import { Room, RoomEvent } from 'livekit-client';
+import { Room, RoomEvent, type TextStreamReader } from 'livekit-client';
 import {
   createContext,
   type ReactNode,
@@ -78,6 +79,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     Speech.stop();
     brain.current?.close('hangup');
     brain.current = null;
+    if (room.current) void AudioSession.stopAudioSession();
     void room.current?.disconnect();
     room.current = null;
   }, []);
@@ -97,9 +99,49 @@ export function CallProvider({ children }: { children: ReactNode }) {
       patch({ phase: 'connecting', callSessionId: join.callSessionId, mode: join.mode });
       router.push('/call');
       if (join.mode === 'livekit' && join.livekit) {
+        // A call plays on the loudspeaker, so the transcript stays readable on screen.
+        await AudioSession.configureAudio({
+          android: {
+            preferredOutputList: ['speaker'],
+            audioTypeOptions: AndroidAudioTypePresets.communication,
+          },
+        });
+        await AudioSession.startAudioSession();
         const r = new Room();
         room.current = r;
         r.on(RoomEvent.Disconnected, () => patch({ phase: 'ended' }));
+        // Both sides' words arrive as transcript streams; a segment id keeps its line as it grows.
+        const segments = new Map<string, number>();
+        const show = (id: string, who: Line['who'], text: string) => {
+          if (!text.trim()) return;
+          let lineId = segments.get(id);
+          if (lineId === undefined) {
+            lineId = ++seq;
+            segments.set(id, lineId);
+          }
+          const line = { id: lineId, who, text, turnId: id };
+          setState((s) => ({
+            ...s,
+            lines: s.lines.some((l) => l.id === line.id)
+              ? s.lines.map((l) => (l.id === line.id ? line : l))
+              : [...s.lines, line],
+          }));
+        };
+        r.registerTextStreamHandler('lk.transcription', (reader: TextStreamReader, from) => {
+          const id = reader.info.attributes?.['lk.segment_id'] ?? reader.info.id;
+          const who = from.identity === r.localParticipant.identity ? 'you' : 'friday';
+          void (async () => {
+            let text = '';
+            try {
+              for await (const chunk of reader) {
+                text += chunk;
+                show(id, who, text);
+              }
+            } catch {
+              // A broken stream is followed by another carrying the same words.
+            }
+          })();
+        });
         await r.connect(join.livekit.url, join.livekit.token);
         await r.localParticipant.setMicrophoneEnabled(true);
         patch({ phase: 'live' });

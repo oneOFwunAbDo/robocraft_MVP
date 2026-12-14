@@ -10,9 +10,51 @@ export function Markdown({ text }: { text: string }) {
     <>
       {blocks.map((block, i) => {
         const lines = block.split('\n');
+        const key = `${i}-${block.length}`;
+        if (lines.length >= 2 && lines.every((l) => /^\s*\|.*\|\s*$/.test(l))) {
+          const cells = (l: string) =>
+            l
+              .trim()
+              .replace(/^\||\|$/g, '')
+              .split('|')
+              .map((c) => c.trim());
+          const rows = lines.filter((l) => !/^\s*\|[\s:|-]+\|\s*$/.test(l)).map(cells);
+          const [head, ...body] = rows;
+          return (
+            <div key={key} className="my-3 overflow-x-auto">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr>
+                    {(head ?? []).map((c, j) => (
+                      <th
+                        // biome-ignore lint/suspicious/noArrayIndexKey: cells of a finished message never reorder
+                        key={j}
+                        className="border-b border-line px-2 py-1.5 text-start font-medium text-muted"
+                      >
+                        {inline(c)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {body.map((r, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: rows of a finished message never reorder
+                    <tr key={j} className="border-b border-line/60">
+                      {r.map((c, k) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: cells of a finished message never reorder
+                        <td key={k} className="px-2 py-1.5 align-top">
+                          {inline(c)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
         const bullet = lines.every((l) => /^\s*[-*•]\s+/.test(l));
         const numbered = lines.every((l) => /^\s*\d+[.)]\s+/.test(l));
-        const key = `${i}-${block.length}`;
         if (bullet || numbered) {
           const Tag = numbered ? 'ol' : 'ul';
           return (

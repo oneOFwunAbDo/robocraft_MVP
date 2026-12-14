@@ -152,6 +152,16 @@ export class AccountsService {
     return this.#session(account);
   }
 
+  /** A fresh session for a valid one, while the account still exists. */
+  async refresh(token: string | null): Promise<SessionDto> {
+    const claims = token ? this.#tokens.verify(token) : null;
+    const account = claims
+      ? await this.prisma.db.account.findUnique({ where: { authUserId: claims.sub } })
+      : null;
+    if (!account) throw new UnauthorizedException('Sign in again.');
+    return this.#session(account);
+  }
+
   /** The identity in a session token, or null if it isn't one of ours or has expired. */
   verify(token: string): AuthIdentity | null {
     const claims = this.#tokens.verify(token);

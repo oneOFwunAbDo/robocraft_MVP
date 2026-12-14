@@ -11,8 +11,8 @@ export const AppConfig = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   /** Signs session tokens for email/password accounts. Required in production. */
   AUTH_SECRET: z.string().min(32).optional(),
-  /** Days a session lasts before signing in again. */
-  AUTH_SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** Days a session lasts; apps renew it on every open, so active people never sign in again. */
+  AUTH_SESSION_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
   /** Shared secret the voice-worker uses to open brain sessions. */
   BRAIN_SERVICE_TOKEN: z.string().min(16).optional(),
   /** Run the outbox poller and job workers in this process. Off in tests, which drive them by hand. */

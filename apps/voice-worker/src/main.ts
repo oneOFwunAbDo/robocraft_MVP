@@ -48,11 +48,20 @@ export default defineAgent({
       tts: new inference.TTS({ model: TTS_MODEL, voice: TTS_VOICE, language: lang }),
       llm: new BrainLLM(brain),
     });
+    const started = Date.now();
+    const log = (msg: string) =>
+      console.log(
+        `[call ${meta.callSessionId?.slice(0, 8)} +${((Date.now() - started) / 1000).toFixed(1)}s] ${msg}`,
+      );
+    session.on(voice.AgentSessionEventTypes.AgentStateChanged, (e) => log(`agent ${e.newState}`));
+    session.on(voice.AgentSessionEventTypes.Error, (e) => log(`error: ${String(e.error)}`));
+    session.on(voice.AgentSessionEventTypes.Close, (e) => log(`closed: ${e.reason}`));
     await session.start({
       agent: new voice.Agent({ instructions: 'Replies come from Friday core.' }),
       room: ctx.room,
     });
     await brain.ready;
+    log('brain ready, greeting');
     session.say(ReadableStream.from(brain.greeting()));
   },
 });

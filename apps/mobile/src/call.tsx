@@ -11,10 +11,12 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { IncomingCall } from '../modules/incoming-call';
 import { useClient, useServerEvents } from './client';
 import { unlockToConfirm } from './confirm';
 import { onCallNotificationResponse } from './push';
@@ -45,7 +47,12 @@ interface CallApi extends CallState {
   say(text: string): void;
   confirmApproval(decision: 'approve' | 'reject'): Promise<void>;
   dismiss(): void;
+  /** A tap on the ringing notification (friday://call?id=…&action=…). */
+  fromLink(callSessionId: string, action?: string): void;
 }
+
+/** How long the phone rings; core marks the call missed at about the same time. */
+const RING_MS = 35_000;
 
 const idle: CallState = {
   phase: 'idle',
@@ -223,6 +230,26 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   });
 
+  // Ring like a phone (sound, vibration, lock screen) for as long as the call is ringing.
+  useEffect(() => {
+    const id = state.callSessionId;
+    if (state.phase !== 'ringing' || !id) return;
+    IncomingCall?.show(
+      id,
+      'Friday is calling',
+      state.reason || 'Friday needs you for a moment.',
+      RING_MS,
+    );
+    return () => IncomingCall?.dismiss(id);
+  }, [state.phase, state.callSessionId, state.reason]);
+
+  // The call screen may show over the lock screen only while a call rings or is on.
+  const onCall =
+    state.phase === 'ringing' || state.phase === 'connecting' || state.phase === 'live';
+  useEffect(() => {
+    void IncomingCall?.setShowOverLockScreen(onCall);
+  }, [onCall]);
+
   // Answer/Decline from the notification shown while the app was in the background.
   const responded = useRef(false);
   if (!responded.current) {
@@ -281,6 +308,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
         );
       },
       dismiss: () => setState(idle),
+      fromLink: (id, action) => {
+        IncomingCall?.dismiss(id);
+        if (action === 'decline') {
+          void api.declineCall(id).catch(() => {});
+          setState(idle);
+          if (router.canGoBack()) router.back();
+        } else if (action === 'answer') {
+          if (state.callSessionId === id && state.phase !== 'ringing') return;
+          void answerId(id);
+        } else if (state.callSessionId !== id) {
+          setState({ ...idle, phase: 'ringing', callSessionId: id });
+        }
+      },
     }),
     [state, api, connect, patch, teardown, say, answerId, queryClient],
   );

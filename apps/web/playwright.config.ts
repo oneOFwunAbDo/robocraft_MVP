@@ -30,6 +30,8 @@ export default defineConfig({
         RING_TIMEOUT_S: '60',
         FRIDAY__LLM__ADAPTER: 'demo',
         FRIDAY__LLM__DELAY_MS: '0',
+        // Offline and repeatable: orders are recorded, not emailed.
+        FRIDAY__SUPPLIER__ADAPTER: 'demo',
       },
       stdout: 'ignore',
     },

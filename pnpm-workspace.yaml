@@ -19,3 +19,4 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - lucide-react-native@1.88.0
   - lucide-react@1.88.0
+  - nodemailer@10.6.7

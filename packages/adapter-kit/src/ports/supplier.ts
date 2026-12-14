@@ -5,6 +5,10 @@ export interface SupplierOrder {
   /** Friday's own order id, so the supplier side can de-duplicate retries. */
   readonly orderId: string;
   readonly supplier: string;
+  /** How to reach the supplier (an email address), if the owner recorded one. */
+  readonly contact: string | null;
+  /** The business placing the order, for the message's signature. */
+  readonly business: string;
   readonly item: string;
   readonly unit: string;
   readonly qty: number;
@@ -20,6 +24,8 @@ export interface SupplierReceipt {
   readonly reference: string;
   /** Expected delivery date, YYYY-MM-DD. */
   readonly eta: string | null;
+  /** Where the sent order can be checked (e.g. the email in a mailbox), if there is one. */
+  readonly link?: string | null;
 }
 
 /**

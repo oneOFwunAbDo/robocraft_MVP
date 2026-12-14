@@ -58,5 +58,18 @@ export default defineAgent({
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: AGENT_NAME }));
+  if (!process.env.LIVEKIT_URL || !process.env.BRAIN_SERVICE_TOKEN) {
+    // Optional piece: without LiveKit, calls use the browser's own speech.
+    console.log('Voice worker off: set LIVEKIT_* and BRAIN_SERVICE_TOKEN to run calls on LiveKit.');
+  } else {
+    cli.runApp(
+      new ServerOptions({
+        agent: fileURLToPath(import.meta.url),
+        agentName: AGENT_NAME,
+        // One warm process is plenty for a business; loading can be slow on network drives.
+        numIdleProcesses: 1,
+        initializeProcessTimeout: 60_000,
+      }),
+    );
+  }
 }

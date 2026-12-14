@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
+import { IncomingCall } from '../modules/incoming-call';
 import { CallProvider } from '../src/call';
 import { ClientProvider, useClient } from '../src/client';
 import { appVersion, devicePushToken, setUpNotifications } from '../src/push';
@@ -79,7 +80,18 @@ function RegisterDevice() {
   useEffect(() => {
     if (!memberId) return;
     void (async () => {
-      const token = await devicePushToken();
+      const token = await devicePushToken(); // also asks for notification permission
+      // Android 14+ can block full-screen calls; without them Friday's call is only a banner.
+      if (IncomingCall && !IncomingCall.canRingFullScreen()) {
+        Alert.alert(
+          'Let Friday ring like a call',
+          'Allow full-screen calls so Friday can wake your screen when it calls you.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Allow', onPress: () => IncomingCall?.openFullScreenSettings() },
+          ],
+        );
+      }
       if (token)
         await api
           .registerDevice({ platform: 'android', pushToken: token, appVersion: appVersion() })

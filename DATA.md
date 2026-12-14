@@ -9,6 +9,7 @@ Everything Friday works with in this prototype is synthetic:
 - **Anything you type** while trying the app is stored only in your own local database.
 
 **Live public data** comes from open services and contains no personal data:
+
 - weather forecasts from Open-Meteo;
 - currency exchange rates from ExchangeRate-API's open endpoint.
 

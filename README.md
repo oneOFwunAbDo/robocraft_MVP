@@ -88,16 +88,16 @@ pnpm e2e          # browser tests of the demo story (Playwright)
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `apps/core` | NestJS core: agent runtime, policy gate, approvals and escalation, inventory, onboarding, calls, scheduled reviews |
-| `apps/web` | Web app: chat, approvals, stock, first day, settings, browser calls |
-| `apps/mobile` | Android app (Expo) |
-| `packages/contracts` | Zod schemas shared by every app |
-| `packages/adapter-kit` | Ports, `definePlugin` / `defineAdapter` / `defineTool`, resolver, decorators |
-| `packages/test-kit` | In-memory fakes for every port, and contract tests |
-| `plugins/mail-smtp` | Email (SMTP or Ethereal) and purchase orders by email |
-| `plugins/open-data` | Live weather (Open-Meteo) and exchange rates |
-| `plugins/llm-*` | Claude through the Claude Code CLI or the API, and the offline demo model |
-| `plugins/browser`, `plugins/desktop-windows` | Computer use: Edge, WhatsApp Web, webmail, Windows apps, voice notes |
-| `plugins/*` (others) | pg-boss queue, push (FCM), ringing, dev sign-in, demo supplier |
+| Path                                         | What                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `apps/core`                                  | NestJS core: agent runtime, policy gate, approvals and escalation, inventory, onboarding, calls, scheduled reviews |
+| `apps/web`                                   | Web app: chat, approvals, stock, first day, settings, browser calls                                                |
+| `apps/mobile`                                | Android app (Expo)                                                                                                 |
+| `packages/contracts`                         | Zod schemas shared by every app                                                                                    |
+| `packages/adapter-kit`                       | Ports, `definePlugin` / `defineAdapter` / `defineTool`, resolver, decorators                                       |
+| `packages/test-kit`                          | In-memory fakes for every port, and contract tests                                                                 |
+| `plugins/mail-smtp`                          | Email (SMTP or Ethereal) and purchase orders by email                                                              |
+| `plugins/open-data`                          | Live weather (Open-Meteo) and exchange rates                                                                       |
+| `plugins/llm-*`                              | Claude through the Claude Code CLI or the API, and the offline demo model                                          |
+| `plugins/browser`, `plugins/desktop-windows` | Computer use: Edge, WhatsApp Web, webmail, Windows apps, voice notes                                               |
+| `plugins/*` (others)                         | pg-boss queue, push (FCM), ringing, dev sign-in, demo supplier                                                     |

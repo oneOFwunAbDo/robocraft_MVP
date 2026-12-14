@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /** Set SCREENSHOTS=<dir> to save a picture of each step, for reviewing the design. */
 const shot = async (page: Page, name: string) => {
@@ -7,8 +7,8 @@ const shot = async (page: Page, name: string) => {
 };
 
 /** Presses and holds a hold-to-sign button until it fires. */
-const hold = async (page: Page, name: RegExp) => {
-  const button = page.getByRole('button', { name });
+const hold = async (page: Page, name: RegExp, scope: Page | Locator = page) => {
+  const button = scope.getByRole('button', { name });
   await button.hover();
   await page.mouse.down();
   await page.waitForTimeout(1800);
@@ -42,11 +42,11 @@ test('demo story', async ({ page }) => {
   await page.getByRole('button', { name: 'Add item' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Item name').fill('Shipping boxes');
-  await sheet.getByLabel('Unit', { exact: true }).fill('pack');
+  await sheet.getByRole('textbox', { name: 'Unit', exact: true }).fill('pack');
   await sheet.getByLabel('On hand').fill('4');
   await sheet.getByLabel('Reorder when below').fill('15');
   await sheet.getByLabel('Refill to').fill('44');
-  await sheet.getByLabel('Supplier').fill('Acme Supplies');
+  await sheet.getByRole('textbox', { name: 'Supplier', exact: true }).fill('Acme Supplies');
   await sheet.getByLabel(/Price per unit/).fill('16');
   await sheet.getByLabel('Delivery (days)').fill('1');
   await sheet.getByRole('button', { name: 'Save item' }).click();
@@ -73,11 +73,13 @@ test('demo story', async ({ page }) => {
   await expect(transcript).toContainText('640');
 
   // A spoken yes (typed here) needs an on-screen confirm for money.
+  const typeInstead = callDialog.getByRole('button', { name: 'Type instead' });
+  if (await typeInstead.isVisible()) await typeInstead.click();
   await callDialog.getByLabel('Say something').fill('Yes, go ahead');
   await callDialog.getByRole('button', { name: 'Send' }).click();
   await expect(transcript).toContainText('tap Confirm');
   await shot(page, '5-confirm');
-  await hold(page, /Confirm 640/);
+  await hold(page, /Confirm 640/, callDialog);
   await callDialog.getByRole('button', { name: 'Hang up' }).click();
   await callDialog.getByRole('button', { name: 'Close' }).click();
 

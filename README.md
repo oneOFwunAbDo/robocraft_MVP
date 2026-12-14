@@ -70,7 +70,7 @@ Without internet, set `FRIDAY__LLM__ADAPTER=demo` and `FRIDAY__SUPPLIER__ADAPTER
 
 - **Computer use (Windows/WSL).** Friday can drive Chrome (its own profile; Edge if Chrome is missing), WhatsApp Web (scan the QR code once), Gmail/Outlook webmail and Windows apps, and send WhatsApp voice notes. It turns on by default when `powershell.exe` is reachable, and `FRIDAY_COMPUTER_USE=off` turns it off.
 - **Voice calls (LiveKit).** Put `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` and a `BRAIN_SERVICE_TOKEN` in `.env`. `pnpm dev` then also starts the voice worker, and "Call Friday" becomes a real two-way call: Deepgram listens and Cartesia speaks, both through LiveKit Inference.
-- **Messages, routines and the vault.** In Settings, choose how often Friday checks WhatsApp and Gmail for new messages, see the routines you set up in chat ("every evening at 9, send me a summary on WhatsApp"), and save cards and logins Friday may use. Secrets are stored encrypted and never shown to the model; every payment waits for your hold-to-sign.
+- **Messages, routines and the vault.** In Settings, choose how often Friday checks WhatsApp, Gmail and Discord for new messages, see the routines you set up in chat ("every evening at 9, send me a summary on WhatsApp"), and save cards and logins Friday may use. Secrets are stored encrypted and never shown to the model; every payment waits for your hold-to-sign.
 - **The Android app** (`apps/mobile`, Expo development build):
 
   ```sh

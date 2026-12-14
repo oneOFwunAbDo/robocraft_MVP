@@ -44,10 +44,10 @@ The core never names a vendor. Plugins register adapters (for example `MailPort`
 | `context.exchangeRate` | **ExchangeRate-API** open endpoint | Supplier quotes in another currency |
 | Model | **Anthropic Claude**, through the Claude Code CLI or the Claude API | Planning, tool choice, writing |
 | Computer use (Windows only, optional) | Chrome via Playwright/CDP, Windows UI Automation | Browser (including fields inside iframes), WhatsApp Web, Gmail, Discord, desktop apps, voice notes |
-| `whatsapp.inbox`, `email.inbox`, `email.read`, `discord.read`, `discord.send` | WhatsApp Web, Gmail, Discord in Friday's Chrome | Read unread chats and emails; read and post in Discord channels |
+| `whatsapp.inbox`, `email.inbox`, `email.read`, `discord.inbox`, `discord.read`, `discord.send` | WhatsApp Web, Gmail, Discord in Friday's Chrome | Read unread chats, emails and Discord mentions; read and post in Discord channels |
 | `browser.signIn`, `browser.pay` | Friday's Chrome + the encrypted vault | Fill a saved login or card straight into the page. The model never sees the secret; payments wait for the owner's hold-to-sign |
 | `routine.create` | pg-boss schedules | "Every weekday at 8:30 send me a stock summary on WhatsApp", one-off reminders |
-| `inbox.watch` | pg-boss schedule + the inbox tools | The message listener: checks unread WhatsApp and Gmail every 5, 15 or 60 minutes; only new messages start a model call |
+| `inbox.watch` | pg-boss schedule + the inbox tools | The message listener: checks unread WhatsApp and Gmail, and Discord mentions, every 5, 15 or 60 minutes; only new messages start a model call |
 | Voice calls | **LiveKit** rooms with LiveKit Inference (**Deepgram** speech-to-text, **Cartesia** text-to-speech) | Real two-way calls. The voice worker hands each turn to core, so a call has the same tools, memory and approvals as chat |
 
 Internal tools read and edit Friday's own records: `inventory.check`, `inventory.upsertItems`, `inventory.receive`, `supplier.quote` and `supplier.listOrders`. The weather and exchange-rate tools return live data, never canned results.
@@ -84,7 +84,7 @@ On a call, a spoken "yes" for money is not enough: it must be confirmed on scree
 - Approvals with the escalation ladder: in-app, push, then a call.
 - Voice calls over LiveKit (Deepgram listens, Cartesia speaks, core is the brain), with barge-in and live captions. Without LiveKit keys, calls fall back to the browser's own speech.
 - Routines and reminders on the owner's schedule, delivered to chat or the owner's own WhatsApp, email or Discord.
-- A message listener for WhatsApp and Gmail that follows the owner's rules for new messages.
+- A message listener for WhatsApp, Gmail and Discord mentions that follows the owner's rules for new messages.
 - An encrypted vault (AES-256-GCM) for cards and logins, filled into pages without the model seeing them.
 - Messages to the owner's own addresses go without approval; anything to anyone else still asks.
 - Onboarding cards in English and Arabic.
@@ -95,7 +95,6 @@ On a call, a spoken "yes" for money is not enough: it must be confirmed on scree
 - Unit tests, database integration tests and browser end-to-end tests.
 
 **Not done yet**
-- The message listener doesn't watch Discord yet.
 - A completed card payment on a live checkout: the test-card run reached Pay on Stripe's demo page, which never confirms.
 - Two-way voice on Android: Friday speaks, but the owner types.
 - The Android redesign.

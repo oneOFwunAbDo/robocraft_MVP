@@ -234,6 +234,19 @@ export async function discordReady(browser: BrowserPort): Promise<boolean> {
   return false;
 }
 
+/**
+ * Servers and direct messages with mentions waiting, from the server list: Discord labels each
+ * icon "2 mentions, Name". Plain unread channels without a mention are left out on purpose.
+ */
+export async function discordInbox(browser: BrowserPort, limit: number): Promise<string[]> {
+  const labels = await browser.texts(
+    { selector: 'nav [data-list-item-id^="guildsnav___"]' },
+    200,
+    'aria-label',
+  );
+  return labels.filter((l) => /\b\d+ mentions?\b/i.test(l)).slice(0, limit);
+}
+
 /** Opens a channel or DM: a discord.com/channels/… link, or a name for the quick switcher. */
 export async function discordOpen(browser: BrowserPort, where: string): Promise<void> {
   if (/^https:\/\/(ptb\.|canary\.)?discord\.com\/channels\//.test(where.trim())) {

@@ -10,6 +10,7 @@ import {
 import { z } from 'zod';
 import {
   DISCORD_LOGIN_HELP,
+  discordInbox,
   discordMessages,
   discordOpen,
   discordReady,
@@ -356,6 +357,21 @@ const discordTools = [
       return { sent: true as const, to };
     },
     describe: async ({ to, text }) => `Discord ${to}: "${quote(text)}"`,
+  }),
+  defineTool({
+    id: 'discord.inbox',
+    description:
+      'See which Discord servers and direct messages have mentions waiting for the owner, e.g. "2 mentions, Team server". Use discord.read to open one.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ limit: z.number().int().min(1).max(30).default(10) }),
+    output: z.object({ waiting: z.array(z.string()) }),
+    run: async ({ limit }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
+      return { waiting: await discordInbox(browser, limit) };
+    },
   }),
   defineTool({
     id: 'discord.read',

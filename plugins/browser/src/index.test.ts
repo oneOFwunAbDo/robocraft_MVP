@@ -31,3 +31,13 @@ describe('looksLikeCard', () => {
     expect(looksLikeCard('Total 104.50 JOD')).toBe(false);
   });
 });
+
+describe('discord inbox', () => {
+  it('keeps only servers and messages with mentions', async () => {
+    const { discordInbox } = await import('./apps.js');
+    const fake = {
+      texts: async () => ['Direct Messages', '1 mention, Team', 'Quiet server', '12 mentions, Ali'],
+    } as unknown as Parameters<typeof discordInbox>[0];
+    expect(await discordInbox(fake, 10)).toEqual(['1 mention, Team', '12 mentions, Ali']);
+  });
+});

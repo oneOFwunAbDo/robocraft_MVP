@@ -387,3 +387,14 @@ model VaultEntry {
   @@index([tenantId])
   @@map("vault_entry")
 }
+
+/// Inbox watching: how often Friday checks the owner's WhatsApp and email, and what it has already seen.
+model InboxWatch {
+  tenantId      String    @id @map("tenant_id") @db.Uuid
+  everyMinutes  Int       @map("every_minutes")
+  seen          Json      @default("[]") // fingerprints of messages already handled
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("inbox_watch")
+}

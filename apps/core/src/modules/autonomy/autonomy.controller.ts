@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { ZodPipe } from '../../platform/http.js';
 import { AuthGuard, Roles } from '../tenancy/auth.guard.js';
 import { AutonomyService } from './autonomy.service.js';
+import { InboxWatcher } from './inbox-watcher.service.js';
 import { RoutinesService } from './routines.service.js';
 
 const RunBody = z.object({ goal: z.string().min(5).max(2000).optional() });
@@ -20,6 +21,7 @@ const ScheduleBody = z.object({
   enabled: z.boolean(),
   hour: z.number().int().min(0).max(23).default(9),
 });
+const WatchBody = z.object({ everyMinutes: z.number().int().min(0).max(1440) });
 
 @Controller('autonomy')
 @UseGuards(AuthGuard)
@@ -28,7 +30,25 @@ export class AutonomyController {
   constructor(
     private readonly autonomy: AutonomyService,
     private readonly routines: RoutinesService,
+    private readonly inbox: InboxWatcher,
   ) {}
+
+  /** The message listener: minutes between checks, or null when off. */
+  @Get('inbox-watch')
+  async inboxWatch() {
+    return { everyMinutes: await this.inbox.every() };
+  }
+
+  @Post('inbox-watch')
+  async setInboxWatch(@Body(new ZodPipe(WatchBody)) body: z.infer<typeof WatchBody>) {
+    return { everyMinutes: await this.inbox.set(body.everyMinutes) };
+  }
+
+  /** Checks for new messages now, for the "check now" button. */
+  @Post('inbox-watch/check')
+  async checkInbox() {
+    return { new: (await this.inbox.check()).length };
+  }
 
   @Get('routines')
   listRoutines() {

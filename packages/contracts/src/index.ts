@@ -4,3 +4,4 @@ export * from './chat.js';
 export * from './inventory.js';
 export * from './onboarding.js';
 export * from './policy.js';
+export * from './vault.js';

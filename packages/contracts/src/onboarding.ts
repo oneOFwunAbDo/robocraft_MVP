@@ -601,6 +601,43 @@ export const QUESTIONS: readonly Question[] = [
       },
     },
   },
+  {
+    id: 'tools.whatsapp',
+    chapter: 'tools',
+    slot: 'member.whatsapp',
+    format: 'open',
+    value: text(40),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          'What is your own WhatsApp number, with the country code? I send your updates there.',
+        fun: "Your own WhatsApp number, with the country code? That's where your updates and summaries go. No memes, promise.",
+      },
+      ar: {
+        plain: 'شو رقم الواتساب تبعك مع مفتاح الدولة؟ عليه ببعتلك التحديثات.',
+        fun: 'رقم الواتساب تبعك مع مفتاح الدولة؟ عليه ببعتلك الملخصات والتحديثات، وبوعدك بلا ميمز.',
+      },
+    },
+  },
+  {
+    id: 'tools.discord',
+    chapter: 'tools',
+    slot: 'member.discord',
+    format: 'open',
+    value: text(80),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain: 'If you use Discord, which channel or username should I send your updates to?',
+        fun: 'Discord person? Tell me the channel or your username and I will report there too.',
+      },
+      ar: {
+        plain: 'إذا بتستعمل ديسكورد، على أي قناة أو اسم مستخدم ببعتلك التحديثات؟',
+        fun: 'بتستعمل ديسكورد؟ قلّي القناة أو اسم المستخدم وببعتلك عليه كمان.',
+      },
+    },
+  },
 ];
 
 export const questionById = (id: string): Question | undefined =>

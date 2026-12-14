@@ -124,14 +124,17 @@ export function CallProvider({ lang, children }: { lang: 'en' | 'ar'; children: 
               patch({ interim: text });
               return;
             }
+            // A segment keeps its line as it grows; the updater stays pure so React may rerun it.
+            let lineId = segments.get(id);
+            if (lineId === undefined) {
+              lineId = nextId();
+              segments.set(id, lineId);
+            }
+            const line = { id: lineId, who, text, turnId: id };
             setState((s) => {
-              const lineId = segments.get(id);
-              const line = { id: lineId ?? nextId(), who, text, turnId: id };
-              if (lineId === undefined) segments.set(id, line.id);
-              const lines =
-                lineId === undefined
-                  ? [...s.lines, line]
-                  : s.lines.map((l) => (l.id === lineId ? line : l));
+              const lines = s.lines.some((l) => l.id === line.id)
+                ? s.lines.map((l) => (l.id === line.id ? line : l))
+                : [...s.lines, line];
               return { ...s, lines, ...(who === 'you' ? { interim: '' } : {}) };
             });
           },

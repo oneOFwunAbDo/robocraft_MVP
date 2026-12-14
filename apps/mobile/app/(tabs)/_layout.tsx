@@ -1,20 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Tabs } from 'expo-router';
-import { Pressable, Text } from 'react-native';
+import { Brain, Inbox, type LucideIcon, MessageCircle, Phone, Settings } from 'lucide-react-native';
+import { type ColorValue, Text, View } from 'react-native';
 import { useCall } from '../../src/call';
 import { useClient, useServerEvents } from '../../src/client';
-import { useTheme } from '../../src/theme';
+import { theme as t, type } from '../../src/theme';
+import { IconButton } from '../../src/ui';
 
 const icon =
-  (glyph: string) =>
-  ({ focused }: { focused: boolean }) => (
-    <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.5 }}>{glyph}</Text>
+  (Icon: LucideIcon) =>
+  ({ color, focused }: { color: ColorValue; focused: boolean }) => (
+    <Icon size={23} color={color as string} strokeWidth={focused ? 2.25 : 1.9} />
   );
 
 export default function TabsLayout() {
-  const t = useTheme();
   const { api } = useClient();
-  const call = useCall();
   const queryClient = useQueryClient();
   const approvals = useQuery({ queryKey: ['approvals'], queryFn: () => api.approvals('open') });
   useServerEvents((e) => {
@@ -27,40 +27,80 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: t.card },
+        // Tabs are peers: switching never animates (it happens dozens of times a day).
+        animation: 'none',
+        headerStyle: { backgroundColor: t.paper },
+        headerShadowVisible: false,
         headerTintColor: t.ink,
-        tabBarStyle: { backgroundColor: t.card, borderTopColor: t.line },
-        tabBarActiveTintColor: t.brand,
-        tabBarInactiveTintColor: t.muted,
+        headerTitleAlign: 'left',
+        headerTitleStyle: { ...type.title, color: t.ink },
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: { backgroundColor: t.paper, borderTopColor: t.line },
+        tabBarActiveTintColor: t.ink,
+        tabBarInactiveTintColor: t.faint,
+        tabBarLabelStyle: { ...type.caption, fontWeight: '500' },
+        tabBarBadgeStyle: { backgroundColor: t.brand, color: t.brandInk, ...type.caption },
         sceneStyle: { backgroundColor: t.paper },
-        headerRight: () => (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void call.startCall()}
-            style={{
-              marginRight: 16,
-              backgroundColor: t.brand,
-              borderRadius: 20,
-              paddingHorizontal: 14,
-              paddingVertical: 6,
-            }}
-          >
-            <Text style={{ color: t.brandInk, fontWeight: '600' }}>📞 Call Friday</Text>
-          </Pressable>
-        ),
       }}
     >
-      <Tabs.Screen name="chat" options={{ title: 'Chat', tabBarIcon: icon('💬') }} />
+      <Tabs.Screen
+        name="chat"
+        options={{
+          title: 'Chat',
+          tabBarIcon: icon(MessageCircle),
+          headerTitle: () => <ChatTitle />,
+          headerRight: () => <CallButton />,
+        }}
+      />
       <Tabs.Screen
         name="approvals"
         options={{
           title: 'Approvals',
-          tabBarIcon: icon('✅'),
+          tabBarIcon: icon(Inbox),
           tabBarBadge: open > 0 ? open : undefined,
         }}
       />
-      <Tabs.Screen name="first-day" options={{ title: 'First Day', tabBarIcon: icon('🎮') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙️') }} />
+      <Tabs.Screen name="memory" options={{ title: 'Memory', tabBarIcon: icon(Brain) }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(Settings) }} />
     </Tabs>
+  );
+}
+
+/** "Friday" with a quiet status line: you can tell at a glance whether it can hear you. */
+function ChatTitle() {
+  const { connected } = useClient();
+  return (
+    <View>
+      <Text style={[type.title, { color: t.ink }]}>Friday</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: 4,
+            backgroundColor: connected ? t.good : t.warn,
+          }}
+        />
+        <Text style={[type.caption, { color: t.muted }]}>
+          {connected ? 'Online' : 'Reconnecting…'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function CallButton() {
+  const call = useCall();
+  return (
+    <View style={{ marginRight: 16 }}>
+      <IconButton
+        icon={Phone}
+        label="Call Friday"
+        kind="primary"
+        size={38}
+        onPress={() => void call.startCall()}
+        testID="call-friday"
+      />
+    </View>
   );
 }

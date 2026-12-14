@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { money } from '../src/approval-card';
@@ -11,6 +11,13 @@ export default function CallScreen() {
   const call = useCall();
   const [text, setText] = useState('');
   const list = useRef<FlatList>(null);
+
+  // Opened from the ringing notification: friday://call?id=…&action=answer|decline.
+  const link = useLocalSearchParams<{ id?: string; action?: string }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: act once per link, not per render
+  useEffect(() => {
+    if (link.id) call.fromLink(link.id, link.action);
+  }, [link.id, link.action]);
 
   useEffect(() => {
     if (call.phase === 'idle' && router.canGoBack()) router.back();

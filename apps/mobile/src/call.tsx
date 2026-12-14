@@ -1,19 +1,22 @@
 import { BrainClient } from '@friday/api-client';
 import type { ApprovalDto, CallJoinDto } from '@friday/contracts';
+import { AndroidAudioTypePresets, AudioSession } from '@livekit/react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import * as Speech from 'expo-speech';
-import { Room, RoomEvent } from 'livekit-client';
+import { Room, RoomEvent, type TextStreamReader } from 'livekit-client';
 import {
   createContext,
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { IncomingCall } from '../modules/incoming-call';
 import { useClient, useServerEvents } from './client';
 import { unlockToConfirm } from './confirm';
 import { onCallNotificationResponse } from './push';
@@ -44,7 +47,12 @@ interface CallApi extends CallState {
   say(text: string): void;
   confirmApproval(decision: 'approve' | 'reject'): Promise<void>;
   dismiss(): void;
+  /** A tap on the ringing notification (friday://call?id=…&action=…). */
+  fromLink(callSessionId: string, action?: string): void;
 }
+
+/** How long the phone rings; core marks the call missed at about the same time. */
+const RING_MS = 35_000;
 
 const idle: CallState = {
   phase: 'idle',
@@ -78,6 +86,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     Speech.stop();
     brain.current?.close('hangup');
     brain.current = null;
+    if (room.current) void AudioSession.stopAudioSession();
     void room.current?.disconnect();
     room.current = null;
   }, []);
@@ -97,9 +106,49 @@ export function CallProvider({ children }: { children: ReactNode }) {
       patch({ phase: 'connecting', callSessionId: join.callSessionId, mode: join.mode });
       router.push('/call');
       if (join.mode === 'livekit' && join.livekit) {
+        // A call plays on the loudspeaker, so the transcript stays readable on screen.
+        await AudioSession.configureAudio({
+          android: {
+            preferredOutputList: ['speaker'],
+            audioTypeOptions: AndroidAudioTypePresets.communication,
+          },
+        });
+        await AudioSession.startAudioSession();
         const r = new Room();
         room.current = r;
         r.on(RoomEvent.Disconnected, () => patch({ phase: 'ended' }));
+        // Both sides' words arrive as transcript streams; a segment id keeps its line as it grows.
+        const segments = new Map<string, number>();
+        const show = (id: string, who: Line['who'], text: string) => {
+          if (!text.trim()) return;
+          let lineId = segments.get(id);
+          if (lineId === undefined) {
+            lineId = ++seq;
+            segments.set(id, lineId);
+          }
+          const line = { id: lineId, who, text, turnId: id };
+          setState((s) => ({
+            ...s,
+            lines: s.lines.some((l) => l.id === line.id)
+              ? s.lines.map((l) => (l.id === line.id ? line : l))
+              : [...s.lines, line],
+          }));
+        };
+        r.registerTextStreamHandler('lk.transcription', (reader: TextStreamReader, from) => {
+          const id = reader.info.attributes?.['lk.segment_id'] ?? reader.info.id;
+          const who = from.identity === r.localParticipant.identity ? 'you' : 'friday';
+          void (async () => {
+            let text = '';
+            try {
+              for await (const chunk of reader) {
+                text += chunk;
+                show(id, who, text);
+              }
+            } catch {
+              // A broken stream is followed by another carrying the same words.
+            }
+          })();
+        });
         await r.connect(join.livekit.url, join.livekit.token);
         await r.localParticipant.setMicrophoneEnabled(true);
         patch({ phase: 'live' });
@@ -181,6 +230,26 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   });
 
+  // Ring like a phone (sound, vibration, lock screen) for as long as the call is ringing.
+  useEffect(() => {
+    const id = state.callSessionId;
+    if (state.phase !== 'ringing' || !id) return;
+    IncomingCall?.show(
+      id,
+      'Friday is calling',
+      state.reason || 'Friday needs you for a moment.',
+      RING_MS,
+    );
+    return () => IncomingCall?.dismiss(id);
+  }, [state.phase, state.callSessionId, state.reason]);
+
+  // The call screen may show over the lock screen only while a call rings or is on.
+  const onCall =
+    state.phase === 'ringing' || state.phase === 'connecting' || state.phase === 'live';
+  useEffect(() => {
+    void IncomingCall?.setShowOverLockScreen(onCall);
+  }, [onCall]);
+
   // Answer/Decline from the notification shown while the app was in the background.
   const responded = useRef(false);
   if (!responded.current) {
@@ -239,6 +308,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
         );
       },
       dismiss: () => setState(idle),
+      fromLink: (id, action) => {
+        IncomingCall?.dismiss(id);
+        if (action === 'decline') {
+          void api.declineCall(id).catch(() => {});
+          setState(idle);
+          if (router.canGoBack()) router.back();
+        } else if (action === 'answer') {
+          if (state.callSessionId === id && state.phase !== 'ringing') return;
+          void answerId(id);
+        } else if (state.callSessionId !== id) {
+          setState({ ...idle, phase: 'ringing', callSessionId: id });
+        }
+      },
     }),
     [state, api, connect, patch, teardown, say, answerId, queryClient],
   );

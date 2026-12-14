@@ -7,6 +7,9 @@ import type {
   OnboardingProgressDto,
   PurchaseOrderDto,
   RegisterDeviceBody,
+  SessionDto,
+  SignInBody,
+  SignUpBody,
   StockItemDto,
   StockItemInput,
   StockItemPatch,
@@ -85,6 +88,8 @@ export function createApi(options: ApiOptions) {
   }
 
   return {
+    signUp: (body: SignUpBody) => call<SessionDto>('POST', '/auth/sign-up', body),
+    signIn: (body: SignInBody) => call<SessionDto>('POST', '/auth/sign-in', body),
     me: () => call<MeDto>('GET', '/me'),
     registerDevice: (body: RegisterDeviceBody) => call<void>('POST', '/me/devices', body),
     messages: (threadId: string) => call<MessageDto[]>('GET', `/threads/${threadId}/messages`),

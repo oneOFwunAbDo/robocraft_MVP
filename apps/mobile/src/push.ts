@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
+import { IncomingCall } from '../modules/incoming-call';
 
 /**
  * Ringing on Android (ADR-0003): the core sends a high-priority FCM data message
@@ -26,6 +27,15 @@ function asCall(data: unknown): IncomingCallData | null {
 }
 
 export async function showIncomingCall(call: IncomingCallData): Promise<void> {
+  if (IncomingCall) {
+    IncomingCall.show(
+      call.callSessionId,
+      'Friday is calling',
+      call.reason || 'Friday needs you for a moment.',
+      35_000,
+    );
+    return;
+  }
   await Notifications.scheduleNotificationAsync({
     identifier: call.callSessionId,
     content: {
@@ -52,6 +62,7 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(BACKGROUND_TASK, a
   }
   const body = (raw as Record<string, unknown> | undefined) ?? {};
   if (body.type === 'call.cancel' && typeof body.callSessionId === 'string') {
+    IncomingCall?.dismiss(body.callSessionId);
     await Notifications.dismissNotificationAsync(body.callSessionId).catch(() => {});
     return;
   }

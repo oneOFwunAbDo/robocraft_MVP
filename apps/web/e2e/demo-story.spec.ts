@@ -15,15 +15,22 @@ const hold = async (page: Page, name: RegExp, scope: Page | Locator = page) => {
   await page.mouse.up();
 };
 
+/** A fresh account each run: name, business, a unique email and a password. */
+const signUp = async (page: Page, name: string, business: string) => {
+  await page.getByLabel('Your name').fill(name);
+  await page.getByLabel('Business name').fill(business);
+  await page.getByLabel('Email').fill(`${name.toLowerCase()}-${Date.now()}@example.test`);
+  await page.getByLabel('Password').fill('e2e-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+};
+
 /**
  * The MVP demo, in a browser: sign in → First Day cards → the daily check asks to spend 640 JOD →
  * Friday rings → answer → say yes → confirm on screen → the order is placed.
  */
 test('demo story', async ({ page }) => {
   await page.goto('/signin');
-  await page.getByLabel('Your name').fill('Sami');
-  await page.getByLabel('Business name').fill('E2E Trading');
-  await page.getByRole('button', { name: "Start Friday's first day" }).click();
+  await signUp(page, 'Sami', 'E2E Trading');
 
   // Chapter 1 as cards.
   await expect(page.getByRole('heading', { name: "Friday's First Day" })).toBeVisible();
@@ -93,9 +100,7 @@ test('demo story', async ({ page }) => {
 
 test('chat streams replies', async ({ page }) => {
   await page.goto('/signin');
-  await page.getByLabel('Your name').fill('Lina');
-  await page.getByLabel('Business name').fill('Chat Cafe');
-  await page.getByRole('button', { name: "Start Friday's first day" }).click();
+  await signUp(page, 'Lina', 'Chat Cafe');
   await page.getByRole('link', { name: 'Chat' }).click();
   await page.getByLabel('Message Friday').fill('How is stock looking?');
   await page.getByRole('button', { name: 'Send' }).click();

@@ -15,6 +15,7 @@ import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { Ports } from '../../platform/adapters.js';
 import { TenantContext } from '../../platform/tenant-context.js';
+import { AccountsService } from './accounts.service.js';
 import { type MemberRecord, type TenantRecord } from './tenancy.repository.js';
 import { TenancyService } from './tenancy.service.js';
 
@@ -32,18 +33,20 @@ export function bearerFrom(header: string | undefined, query?: unknown): string 
   return typeof query === 'string' && query.length > 0 ? query : null;
 }
 
-/** Verifies bearer tokens through AuthPort. */
+/** Verifies bearer tokens: account sessions, else AuthPort. */
 @Injectable()
 export class AuthService {
   constructor(
     private readonly ports: Ports,
     private readonly tenancy: TenancyService,
+    private readonly accounts: AccountsService,
   ) {}
 
+  /** Our own account sessions first, then the bound identity provider (dev sign-in locally). */
   async authenticate(token: string | null): Promise<Principal | null> {
     if (!token) return null;
-    const auth = await this.ports.get(AuthPort);
-    const identity = await auth.verify(token);
+    const identity =
+      this.accounts.verify(token) ?? (await (await this.ports.get(AuthPort)).verify(token));
     return identity ? this.tenancy.resolve(identity) : null;
   }
 }

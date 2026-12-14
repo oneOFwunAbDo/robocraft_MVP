@@ -32,6 +32,8 @@ import { OnboardingService } from './onboarding/onboarding.service.js';
 import { PolicyController } from './policy/policy.controller.js';
 import { PolicyRepository } from './policy/policy.repository.js';
 import { PolicyService } from './policy/policy.service.js';
+import { AccountsController } from './tenancy/accounts.controller.js';
+import { AccountsService } from './tenancy/accounts.service.js';
 import { AuthGuard, AuthService, TenantScopeInterceptor } from './tenancy/auth.guard.js';
 import { TenancyRepository } from './tenancy/tenancy.repository.js';
 import { TenancyService } from './tenancy/tenancy.service.js';
@@ -42,9 +44,11 @@ import { VaultService } from './vault/vault.service.js';
 // and domain events; repositories stay private to their module.
 
 @Module({
+  controllers: [AccountsController],
   providers: [
     TenancyRepository,
     TenancyService,
+    AccountsService,
     AuthService,
     AuthGuard,
     { provide: APP_INTERCEPTOR, useClass: TenantScopeInterceptor },

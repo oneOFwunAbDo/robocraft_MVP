@@ -4,6 +4,8 @@ import { DemoSupplier } from './index.js';
 const order = {
   orderId: 'o-1',
   supplier: 'Petal Wholesale',
+  contact: null,
+  business: 'Sample Shop',
   item: 'Red roses (bunch of 20)',
   unit: 'bunch',
   qty: 12,

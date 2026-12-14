@@ -18,6 +18,7 @@ import { Separator } from '@/components/ui/separator';
 import { PageHeader } from '../../components/page';
 import { VaultPanel } from '../../components/VaultPanel';
 import { api } from '../../lib/api';
+import { useMe } from '../_app';
 
 export const Route = createFileRoute('/_app/settings')({ component: Settings });
 
@@ -25,6 +26,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 function Settings() {
   const queryClient = useQueryClient();
+  const me = useMe().data;
   const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules });
   const audit = useQuery({ queryKey: ['audit'], queryFn: api.audit });
   const routines = useQuery({ queryKey: ['routines'], queryFn: api.routines });
@@ -86,7 +88,10 @@ function Settings() {
           <Button onClick={() => review.mutate()} disabled={review.isPending}>
             Run it now
           </Button>
-          <Separator orientation="vertical" className="mx-1 hidden h-6 sm:block" />
+          <Separator
+            orientation="vertical"
+            className="mx-1 hidden h-6 data-vertical:self-center sm:block"
+          />
           <span className="text-sm text-muted-foreground">Every day at</span>
           <Select value={String(hour)} onValueChange={(v) => setHour(Number(v))}>
             <SelectTrigger className="w-24" aria-label="Hour">
@@ -226,7 +231,7 @@ function Settings() {
                 key={`${a.at}-${a.action}-${JSON.stringify(a.data).length}`}
                 className="flex gap-4 px-3 py-2"
               >
-                <span className="w-14 shrink-0 text-muted-foreground tabular-nums">
+                <span className="w-16 shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
                   {new Date(a.at).toLocaleTimeString(undefined, {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -235,7 +240,9 @@ function Settings() {
                 <span className="min-w-0 flex-1 truncate font-mono text-xs leading-5">
                   {a.action}
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground">{a.actor}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {actorName(a.actor, me?.member.id)}
+                </span>
               </li>
             ))}
           </ul>
@@ -243,6 +250,12 @@ function Settings() {
       </Panel>
     </section>
   );
+}
+
+/** "member:<id>" → a person; "friday" and "system" read as Friday. */
+function actorName(actor: string, myId: string | undefined): string {
+  if (actor.startsWith('member:')) return actor === `member:${myId}` ? 'You' : 'Team';
+  return actor === 'system' ? 'System' : 'Friday';
 }
 
 function Panel({

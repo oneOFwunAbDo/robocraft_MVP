@@ -1,12 +1,16 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { VOICE_SPEED } from '@friday/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
   CalendarClock,
   CircleOff,
   GraduationCap,
   LogOut,
+  Minus,
   Play,
+  Plus,
   ShieldCheck,
+  Volume2,
 } from 'lucide-react-native';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useClient } from '../../src/client';
@@ -14,7 +18,7 @@ import { haptic } from '../../src/haptics';
 import { appVersion } from '../../src/push';
 import { API_URL, useSession } from '../../src/session';
 import { theme as t, type } from '../../src/theme';
-import { Row, Screen, Section } from '../../src/ui';
+import { IconButton, Row, Screen, Section } from '../../src/ui';
 
 export default function Settings() {
   const { api } = useClient();
@@ -113,6 +117,13 @@ export default function Settings() {
         </Section>
 
         <Section
+          title="Voice on calls"
+          footer="You can also tell Friday on a call: “slow down”, “you can go faster”, “keep it shorter”. It remembers."
+        >
+          <SpeakingSpeed />
+        </Section>
+
+        <Section
           title="What Friday may do alone"
           footer="Rules come from what you tell Friday. To change one, just ask."
         >
@@ -143,6 +154,74 @@ export default function Settings() {
         </Text>
       </ScrollView>
     </Screen>
+  );
+}
+
+/** − 0.9× +: steps of 0.1 between the slowest and fastest pace that still sound natural. */
+function SpeakingSpeed() {
+  const { api } = useClient();
+  const queryClient = useQueryClient();
+  const voice = useQuery({ queryKey: ['voice'], queryFn: api.voiceSettings });
+  const set = useMutation({
+    mutationFn: (speed: number) => api.setVoiceSettings({ speed }),
+    onMutate: (speed) => queryClient.setQueryData(['voice'], { speed }),
+    onSuccess: (v) => queryClient.setQueryData(['voice'], v),
+    onError: () => void queryClient.invalidateQueries({ queryKey: ['voice'] }),
+  });
+  const speed = voice.data?.speed ?? VOICE_SPEED.default;
+  const step = (d: number) => {
+    const next = Number((speed + d * VOICE_SPEED.step).toFixed(1));
+    if (next < VOICE_SPEED.min || next > VOICE_SPEED.max) return;
+    haptic.tick();
+    set.mutate(next);
+  };
+  const label =
+    speed < 0.85 ? 'Slower' : speed < 0.95 ? 'Relaxed' : speed < 1.05 ? 'Natural' : 'Faster';
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+      }}
+    >
+      <View
+        style={{
+          width: 30,
+          height: 30,
+          borderRadius: 8,
+          backgroundColor: t.brandSoft,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Volume2 size={17} color={t.brand} strokeWidth={2.25} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[type.body, { color: t.ink }]}>Speaking speed</Text>
+        <Text style={[type.footnote, { color: t.muted, fontVariant: ['tabular-nums'] }]}>
+          {label} · {speed.toFixed(1)}×
+        </Text>
+      </View>
+      <IconButton
+        icon={Minus}
+        label="Speak slower"
+        kind="secondary"
+        size={34}
+        disabled={speed <= VOICE_SPEED.min}
+        onPress={() => step(-1)}
+      />
+      <IconButton
+        icon={Plus}
+        label="Speak faster"
+        kind="secondary"
+        size={34}
+        disabled={speed >= VOICE_SPEED.max}
+        onPress={() => step(1)}
+      />
+    </View>
   );
 }
 

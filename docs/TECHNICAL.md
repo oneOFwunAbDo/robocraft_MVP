@@ -43,7 +43,7 @@ The core never names a vendor. Plugins register adapters (for example `MailPort`
 | `context.weather` | **Open-Meteo** geocoding + forecast API | Forecast for the business's own city: demand for perishables, deliveries |
 | `context.exchangeRate` | **ExchangeRate-API** open endpoint | Supplier quotes in another currency |
 | Model | **Anthropic Claude**, through the Claude Code CLI or the Claude API | Planning, tool choice, writing |
-| Computer use (Windows only, optional) | Edge via Playwright/CDP, Windows UI Automation | Browser, WhatsApp Web, webmail, desktop apps, voice notes |
+| Computer use (Windows only, optional) | Chrome via Playwright/CDP, Windows UI Automation | Browser, WhatsApp Web, webmail, desktop apps, voice notes |
 
 Internal tools read and edit Friday's own records: `inventory.check`, `inventory.upsertItems`, `inventory.receive`, `supplier.quote` and `supplier.listOrders`. The weather and exchange-rate tools return live data, never canned results.
 

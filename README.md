@@ -68,7 +68,7 @@ Without internet, set `FRIDAY__LLM__ADAPTER=demo` and `FRIDAY__SUPPLIER__ADAPTER
 
 ## Optional extras
 
-- **Computer use (Windows/WSL).** Friday can drive Edge (its own profile), WhatsApp Web (scan the QR code once), Gmail/Outlook webmail and Windows apps, and send WhatsApp voice notes. It turns on by default when `powershell.exe` is reachable, and `FRIDAY_COMPUTER_USE=off` turns it off.
+- **Computer use (Windows/WSL).** Friday can drive Chrome (its own profile; Edge if Chrome is missing), WhatsApp Web (scan the QR code once), Gmail/Outlook webmail and Windows apps, and send WhatsApp voice notes. It turns on by default when `powershell.exe` is reachable, and `FRIDAY_COMPUTER_USE=off` turns it off.
 - **The Android app** (`apps/mobile`, Expo development build):
 
   ```sh
@@ -99,5 +99,5 @@ pnpm e2e          # browser tests of the demo story (Playwright)
 | `plugins/mail-smtp`                          | Email (SMTP or Ethereal) and purchase orders by email                                                              |
 | `plugins/open-data`                          | Live weather (Open-Meteo) and exchange rates                                                                       |
 | `plugins/llm-*`                              | Claude through the Claude Code CLI or the API, and the offline demo model                                          |
-| `plugins/browser`, `plugins/desktop-windows` | Computer use: Edge, WhatsApp Web, webmail, Windows apps, voice notes                                               |
+| `plugins/browser`, `plugins/desktop-windows` | Computer use: Chrome, WhatsApp Web, webmail, Windows apps, voice notes                                             |
 | `plugins/*` (others)                         | pg-boss queue, push (FCM), ringing, dev sign-in, demo supplier                                                     |

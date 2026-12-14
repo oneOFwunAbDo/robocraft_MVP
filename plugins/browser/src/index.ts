@@ -9,6 +9,13 @@ import {
 } from '@friday/adapter-kit';
 import { z } from 'zod';
 import {
+  DISCORD_LOGIN_HELP,
+  discordMessages,
+  discordOpen,
+  discordReady,
+  discordSend,
+  gmailList,
+  gmailRead,
   LOGIN_HELP,
   lastMessages,
   openChat,
@@ -16,6 +23,7 @@ import {
   sendFile,
   sendText,
   type Webmail,
+  whatsappInbox,
   whatsappState,
 } from './apps.js';
 import { PlaywrightBrowser } from './browser.js';
@@ -184,6 +192,21 @@ const whatsappTools = [
     describe: async ({ to, text }) => `Voice message to ${to}: "${quote(text)}"`,
   }),
   defineTool({
+    id: 'whatsapp.inbox',
+    description:
+      'See which WhatsApp chats have unread messages (or, if none, the latest chats), with a preview of each. Use whatsapp.read to open one.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ limit: z.number().int().min(1).max(30).default(10) }),
+    output: z.object({ chats: z.array(z.string()) }),
+    run: async ({ limit }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
+      return { chats: await whatsappInbox(browser, limit) };
+    },
+  }),
+  defineTool({
     id: 'whatsapp.read',
     description:
       'Read the latest messages in a WhatsApp chat, to see what someone said or replied.',
@@ -225,6 +248,78 @@ const emailTools = [
   }),
 ];
 
+const gmailTools = [
+  defineTool({
+    id: 'email.inbox',
+    description:
+      'List emails in the owner\'s Gmail inbox (in Friday\'s browser, signed in once): sender, subject, preview, time and whether unread. Pass a Gmail search like "is:unread", "from:supplier.com" or "newer_than:1d" to filter.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      search: z.string().max(200).optional(),
+      limit: z.number().int().min(1).max(30).default(10),
+    }),
+    output: z.object({ emails: z.array(z.object({ unread: z.boolean(), text: z.string() })) }),
+    run: async ({ search, limit }, ctx) => ({
+      emails: await gmailList(await ctx.port(BrowserPort), search, limit),
+    }),
+  }),
+  defineTool({
+    id: 'email.read',
+    description:
+      'Open and read the newest email in the owner\'s Gmail that matches a search (e.g. "from:anna subject:invoice").',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ search: z.string().min(1).max(200) }),
+    output: z.object({ subject: z.string(), text: z.string() }),
+    run: async ({ search }, ctx) => gmailRead(await ctx.port(BrowserPort), search),
+  }),
+];
+
+const where = z
+  .string()
+  .min(1)
+  .max(300)
+  .describe('A discord.com/channels/… link, or the exact name of a channel, server or friend');
+
+const discordTools = [
+  defineTool({
+    id: 'discord.send',
+    description:
+      "Send a Discord message from the owner's account (in Friday's browser, signed in once) to a channel or a friend.",
+    risk: 'T1_MESSAGE',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ to: where, text: z.string().min(1).max(2000) }),
+    output: z.object({ sent: z.literal(true), to: z.string() }),
+    run: async ({ to, text }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
+      await discordOpen(browser, to);
+      await discordSend(browser, text);
+      return { sent: true as const, to };
+    },
+    describe: async ({ to, text }) => `Discord ${to}: "${quote(text)}"`,
+  }),
+  defineTool({
+    id: 'discord.read',
+    description: 'Read the latest messages in a Discord channel or conversation.',
+    risk: 'T0_READ',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({ from: where, limit: z.number().int().min(1).max(40).default(15) }),
+    output: z.object({ messages: z.array(z.string()) }),
+    run: async ({ from, limit }, ctx) => {
+      const browser = await ctx.port(BrowserPort);
+      if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
+      await discordOpen(browser, from);
+      return { messages: await discordMessages(browser, limit) };
+    },
+  }),
+];
+
 export default definePlugin({
   id: 'browser',
   version: '0.1.0',
@@ -260,5 +355,5 @@ export default definePlugin({
       },
     }),
   ],
-  tools: [...browserTools, ...whatsappTools, ...emailTools],
+  tools: [...browserTools, ...whatsappTools, ...emailTools, ...gmailTools, ...discordTools],
 });

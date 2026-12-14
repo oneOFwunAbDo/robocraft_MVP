@@ -145,3 +145,114 @@ export async function sendEmail(browser: BrowserPort, provider: Webmail, e: Emai
   }
   await browser.click(SEND[provider]);
 }
+
+/** Chats with unread messages, newest first; if none are unread, the most recent chats. */
+export async function whatsappInbox(browser: BrowserPort, limit: number): Promise<string[]> {
+  const rows = '#pane-side [role="row"], #pane-side [role="listitem"]';
+  const unread = await browser.texts(
+    {
+      selector: `#pane-side [role="row"]:has([aria-label*="unread" i]), #pane-side [role="listitem"]:has([aria-label*="unread" i])`,
+    },
+    200,
+  );
+  const list = unread.length > 0 ? unread : await browser.texts({ selector: rows }, 200);
+  return list.slice(0, limit);
+}
+
+// ── Gmail inbox ────────────────────────────────────────────────────────────
+
+const GMAIL = 'https://mail.google.com/mail/u/0/';
+const GMAIL_ROWS = 'tr.zA';
+
+async function gmailOpen(browser: BrowserPort, hash: string): Promise<void> {
+  const page = await browser.open(`${GMAIL}#${hash}`);
+  if (
+    LOGIN.test(page.url) ||
+    !(await browser.waitFor({ selector: `${GMAIL_ROWS}, td.TC` }, 30_000))
+  ) {
+    const now = await browser.snapshot();
+    if (LOGIN.test(now.url) || !now.url.startsWith(GMAIL))
+      throw new Error(
+        'Not signed in to Gmail in the Friday browser. Ask the owner to sign in once in the Friday browser window on their computer, then try again.',
+      );
+  }
+}
+
+/** Inbox rows (sender, subject, snippet, time), newest first. `query` uses Gmail search syntax. */
+export async function gmailList(
+  browser: BrowserPort,
+  query: string | undefined,
+  limit: number,
+): Promise<{ unread: boolean; text: string }[]> {
+  await gmailOpen(browser, query ? `search/${encodeURIComponent(query)}` : 'inbox');
+  const all = await browser.texts({ selector: GMAIL_ROWS }, 500);
+  const unread = new Set(await browser.texts({ selector: 'tr.zA.zE' }, 500));
+  return all.slice(0, limit).map((text) => ({ unread: unread.has(text), text }));
+}
+
+/** Opens the newest email matching the search and returns its text. */
+export async function gmailRead(
+  browser: BrowserPort,
+  query: string,
+): Promise<{ subject: string; text: string }> {
+  await gmailOpen(browser, `search/${encodeURIComponent(query)}`);
+  if (!(await browser.exists({ selector: GMAIL_ROWS })))
+    throw new Error(`No email matches "${query}"`);
+  await browser.click({ selector: `${GMAIL_ROWS} >> nth=0` });
+  if (!(await browser.waitFor({ selector: 'h2.hP' }, 15_000)))
+    throw new Error("The email opened, but its text wasn't found");
+  const [subject = ''] = await browser.texts({ selector: 'h2.hP' }, 1);
+  const bodies = await browser.texts({ selector: 'div.adn' }, 3);
+  return { subject, text: bodies.join('\n---\n').slice(0, 8000) };
+}
+
+// ── Discord ────────────────────────────────────────────────────────────────
+
+export const DISCORD = {
+  url: 'https://discord.com/channels/@me',
+  ready: css('nav[aria-label*="Servers" i]', '[data-list-id="guildsnav"]'),
+  compose: css(
+    'div[role="textbox"][data-slate-editor="true"]',
+    'div[role="textbox"][contenteditable="true"]',
+  ),
+  switcher: css('input[aria-label="Quick switcher"]', 'div[role="dialog"] input'),
+  messages: 'li[id^="chat-messages-"]',
+};
+
+export const DISCORD_LOGIN_HELP =
+  "Discord isn't signed in. Ask the owner to sign in once in the Friday browser window on their computer, then try again.";
+
+export async function discordReady(browser: BrowserPort): Promise<boolean> {
+  const page = await browser.snapshot();
+  if (!page.url.startsWith('https://discord.com/channels')) await browser.open(DISCORD.url);
+  if (await browser.waitFor(DISCORD.ready, 25_000)) return true;
+  return false;
+}
+
+/** Opens a channel or DM: a discord.com/channels/… link, or a name for the quick switcher. */
+export async function discordOpen(browser: BrowserPort, where: string): Promise<void> {
+  if (/^https:\/\/(ptb\.|canary\.)?discord\.com\/channels\//.test(where.trim())) {
+    await browser.open(where.trim());
+  } else {
+    await browser.press('Control+k');
+    if (!(await browser.waitFor(DISCORD.switcher, 8000)))
+      throw new Error("Couldn't open Discord's quick switcher");
+    await browser.type(DISCORD.switcher, where, { clear: true });
+    await new Promise((r) => setTimeout(r, 1200));
+    await browser.press('Enter');
+  }
+  if (!(await browser.waitFor(DISCORD.compose, 15_000)))
+    throw new Error(
+      `Couldn't open "${where}" on Discord. Use the exact channel or friend name, or paste the channel link.`,
+    );
+}
+
+export async function discordSend(browser: BrowserPort, text: string): Promise<void> {
+  // Shift+Enter would be needed for new lines; keep it one paragraph.
+  await browser.type(DISCORD.compose, text.replace(/\s*\n+\s*/g, ' '), { clear: true });
+  await browser.press('Enter');
+}
+
+export function discordMessages(browser: BrowserPort, limit: number): Promise<string[]> {
+  return browser.texts({ selector: DISCORD.messages }, limit);
+}

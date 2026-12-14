@@ -1,10 +1,14 @@
 import type { MessageDto } from '@friday/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ArrowUp } from 'lucide-react-native';
+import { useState } from 'react';
+import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useClient, useServerEvents } from '../../src/client';
-import { useTheme } from '../../src/theme';
-import { Button, Screen } from '../../src/ui';
+import { RichText } from '../../src/rich-text';
+import { radius, theme as t, type } from '../../src/theme';
+import { IconButton, Mark, Press, Screen } from '../../src/ui';
 
 const uuid = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -12,8 +16,14 @@ const uuid = () =>
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
 
+/** Starters that fit any business, and show that Friday remembers. */
+const STARTERS = [
+  'What should I focus on today?',
+  'Remember that I prefer short answers',
+  'What do you know about me so far?',
+];
+
 export default function Chat() {
-  const t = useTheme();
   const { api, send, connected } = useClient();
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
@@ -26,7 +36,6 @@ export default function Chat() {
   });
   const [streaming, setStreaming] = useState<{ id: string; text: string } | null>(null);
   const [text, setText] = useState('');
-  const list = useRef<FlatList<MessageDto>>(null);
 
   const append = (m: MessageDto) =>
     queryClient.setQueryData<MessageDto[]>(key, (old = []) =>
@@ -50,8 +59,7 @@ export default function Chat() {
     }
   });
 
-  const submit = () => {
-    const body = text.trim();
+  const submit = (body = text.trim()) => {
     if (!body || !threadId) return;
     if (send({ type: 'message.send', threadId, clientMessageId: uuid(), text: body })) {
       setText('');
@@ -59,78 +67,173 @@ export default function Chat() {
     }
   };
 
-  const data = [...(messages.data ?? [])];
+  // Newest first: the list is inverted so it opens at the latest message, with no jump.
+  const data: MessageDto[] = [...(messages.data ?? [])].reverse();
   if (streaming)
-    data.push({
+    data.unshift({
       id: 'streaming',
       threadId,
       role: 'assistant',
-      text: streaming.text || '…',
+      text: streaming.text,
       createdAt: '',
     });
+  const empty = messages.isSuccess && data.length === 0;
+  const canSend = connected && !!text.trim();
 
   return (
     <Screen>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }} keyboardVerticalOffset={90}>
-        <FlatList
-          ref={list}
-          data={data}
-          keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
-          ListEmptyComponent={
-            <Text style={{ color: t.muted, textAlign: 'center', marginTop: 64 }}>
-              Ask Friday anything about the business: “How's stock looking?”
-            </Text>
-          }
-          renderItem={({ item }) => <Bubble role={item.role} text={item.text} />}
-        />
-        <View style={[styles.composer, { borderTopColor: t.line, backgroundColor: t.card }]}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            onSubmitEditing={submit}
-            placeholder={connected ? 'Message Friday…' : 'Reconnecting…'}
-            placeholderTextColor={t.muted}
-            style={[styles.input, { borderColor: t.line, color: t.ink }]}
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={{ flex: 1 }}>
+        {empty ? (
+          <Welcome onPick={submit} disabled={!connected} />
+        ) : (
+          <FlatList
+            inverted
+            data={data}
+            keyExtractor={(m) => m.id}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 18 }}
+            renderItem={({ item }) => <Message message={item} />}
           />
-          <Button title="Send" onPress={submit} disabled={!connected || !text.trim()} />
+        )}
+        <View style={styles.composerBar}>
+          <View style={styles.composer}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              multiline
+              placeholder={connected ? 'Message Friday' : 'Reconnecting…'}
+              placeholderTextColor={t.faint}
+              selectionColor={t.brand}
+              cursorColor={t.brand}
+              style={styles.input}
+              testID="composer"
+            />
+            <IconButton
+              icon={ArrowUp}
+              label="Send"
+              kind={canSend ? 'primary' : 'secondary'}
+              size={34}
+              disabled={!canSend}
+              onPress={() => submit()}
+              testID="send"
+            />
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
 
-function Bubble({ role, text }: { role: MessageDto['role']; text: string }) {
-  const t = useTheme();
-  if (role === 'notice')
+function Message({ message }: { message: MessageDto }) {
+  if (message.role === 'notice')
     return (
-      <Text style={{ color: t.muted, textAlign: 'center', fontSize: 13, paddingHorizontal: 24 }}>
-        {text}
-      </Text>
+      <View style={styles.notice}>
+        <Text style={[type.footnote, { color: t.muted, textAlign: 'center' }]}>{message.text}</Text>
+      </View>
     );
-  const mine = role === 'user';
+  if (message.role === 'user')
+    return (
+      <View style={styles.mine}>
+        <Text style={[type.body, { color: t.brandInk }]} selectable>
+          {message.text}
+        </Text>
+      </View>
+    );
+  // Friday's words sit on the page, full width, like a person writing to you.
+  return message.text ? <RichText text={message.text} /> : <Thinking />;
+}
+
+/** Friday is working on a reply: three soft dots. Still dots under reduced motion. */
+function Thinking() {
+  const reduced = useReducedMotion();
   return (
     <View
-      style={[
-        styles.bubble,
-        mine
-          ? { alignSelf: 'flex-end', backgroundColor: t.brand }
-          : {
-              alignSelf: 'flex-start',
-              backgroundColor: t.card,
-              borderColor: t.line,
-              borderWidth: 1,
-            },
-      ]}
+      style={{ flexDirection: 'row', gap: 5, paddingVertical: 10 }}
+      accessibilityLabel="Friday is thinking"
     >
-      <Text style={{ color: mine ? t.brandInk : t.ink, fontSize: 16 }}>{text}</Text>
+      {[0, 160, 320].map((delay) => (
+        <Animated.View
+          key={delay}
+          style={[
+            styles.dot,
+            !reduced && {
+              animationName: {
+                '0%': { opacity: 0.25 },
+                '40%': { opacity: 1 },
+                '80%': { opacity: 0.25 },
+              },
+              animationDuration: 1100,
+              animationDelay: delay,
+              animationIterationCount: 'infinite',
+              animationTimingFunction: 'ease-in-out',
+            },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
+function Welcome({ onPick, disabled }: { onPick: (s: string) => void; disabled: boolean }) {
+  return (
+    <View style={styles.welcome}>
+      <Mark size={56} />
+      <Text style={[type.largeTitle, { color: t.ink, marginTop: 20 }]}>Hi, I'm Friday</Text>
+      <Text style={[type.callout, { color: t.muted, textAlign: 'center', maxWidth: 300 }]}>
+        Ask me about the business, tell me what to remember, or tap the phone to talk.
+      </Text>
+      <View style={{ gap: 8, marginTop: 24, alignSelf: 'stretch' }}>
+        {STARTERS.map((s) => (
+          <Press key={s} onPress={() => onPick(s)} disabled={disabled} style={styles.starter}>
+            <Text style={[type.callout, { color: t.ink }]}>{s}</Text>
+          </Press>
+        ))}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  composer: { flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: 1 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 24, paddingHorizontal: 16, fontSize: 16 },
-  bubble: { maxWidth: '85%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  mine: {
+    alignSelf: 'flex-end',
+    maxWidth: '82%',
+    backgroundColor: t.brand,
+    borderRadius: 20,
+    borderBottomRightRadius: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  notice: {
+    alignSelf: 'center',
+    maxWidth: '90%',
+    backgroundColor: t.card,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: t.muted, opacity: 0.25 },
+  composerBar: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    backgroundColor: t.card,
+    borderColor: t.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 24,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 6,
+  },
+  input: { ...type.body, flex: 1, color: t.ink, maxHeight: 132, paddingVertical: 5 },
+  welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
+  starter: {
+    backgroundColor: t.card,
+    borderColor: t.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
 });

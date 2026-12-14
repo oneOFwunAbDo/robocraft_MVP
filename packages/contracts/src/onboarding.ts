@@ -154,6 +154,16 @@ const webmailOptions = [
   opt('outlook-work', 'Outlook (work or school)', 'أوتلوك (شغل)'),
   opt('other', 'Something else', 'إشي ثاني'),
 ];
+const watchOptions = [
+  opt('off', "Don't watch them", 'لا تراقبها'),
+  opt('5', 'Every 5 minutes', 'كل ٥ دقايق'),
+  opt('15', 'Every 15 minutes', 'كل ربع ساعة'),
+  opt('60', 'Every hour', 'كل ساعة'),
+];
+/** How often Friday checks the owner's inboxes for new messages; "off" or minutes. */
+export const WATCH_SLOT = 'tools.watch';
+export const WATCH_RULES_SLOT = 'tools.watchRules';
+export const WATCH_MINUTES = [5, 15, 60] as const;
 const urgentOptions = [
   opt('ring', 'Ring me', 'رنّ عليّ'),
   opt('push', 'Send a notification', 'ابعت إشعار'),
@@ -635,6 +645,45 @@ export const QUESTIONS: readonly Question[] = [
       ar: {
         plain: 'إذا بتستعمل ديسكورد، على أي قناة أو اسم مستخدم ببعتلك التحديثات؟',
         fun: 'بتستعمل ديسكورد؟ قلّي القناة أو اسم المستخدم وببعتلك عليه كمان.',
+      },
+    },
+  },
+  {
+    id: 'tools.watch',
+    chapter: 'tools',
+    slot: WATCH_SLOT,
+    format: 'choice',
+    value: choiceOf(watchOptions),
+    options: watchOptions,
+    importance: 'normal',
+    copy: {
+      en: {
+        plain: 'How often should I check your WhatsApp and email for new messages?',
+        fun: 'Want me to keep an eye on your WhatsApp and email? How often should I peek?',
+      },
+      ar: {
+        plain: 'كل قديش أشيك على الواتساب والإيميل إذا في رسائل جديدة؟',
+        fun: 'بدك أضل عيني على الواتساب والإيميل؟ كل قديش أطل؟',
+      },
+    },
+  },
+  {
+    id: 'tools.watchRules',
+    chapter: 'tools',
+    slot: WATCH_RULES_SLOT,
+    format: 'open',
+    value: text(600),
+    importance: 'normal',
+    copy: {
+      en: {
+        plain:
+          'When a new message comes in, what should I do with it? For example: tell me only about customers and suppliers, answer simple questions myself, ignore ads.',
+        fun: 'New message lands. What do I do: tell you everything, only the important ones, or answer the easy ones myself?',
+      },
+      ar: {
+        plain:
+          'لما تيجي رسالة جديدة، شو أعمل فيها؟ مثلاً: احكيلي بس عن الزباين والموردين، رد على الأسئلة البسيطة، وتجاهل الإعلانات.',
+        fun: 'إجت رسالة جديدة. شو أعمل: أحكيلك عن كل إشي، بس المهم، ولا أرد ع السهل لحالي؟',
       },
     },
   },

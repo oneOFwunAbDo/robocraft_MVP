@@ -487,6 +487,8 @@ const LABELS: Record<string, string> = {
   'tools.webmail': 'Reads email in (pass this as the email service)',
   'member.whatsapp': 'Their own WhatsApp number',
   'member.discord': 'Their own Discord (channel or username)',
+  'tools.watch': 'How often to check WhatsApp and email for new messages (minutes, or off)',
+  'tools.watchRules': 'What to do with new messages',
   'member.name': 'Call them',
   'member.language': 'Language',
   'member.humor': 'Humor',

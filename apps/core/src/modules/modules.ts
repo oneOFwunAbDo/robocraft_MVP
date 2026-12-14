@@ -34,6 +34,8 @@ import { PolicyService } from './policy/policy.service.js';
 import { AuthGuard, AuthService, TenantScopeInterceptor } from './tenancy/auth.guard.js';
 import { TenancyRepository } from './tenancy/tenancy.repository.js';
 import { TenancyService } from './tenancy/tenancy.service.js';
+import { VaultController } from './vault/vault.controller.js';
+import { VaultService } from './vault/vault.service.js';
 
 // One Nest module per bounded context (domain.md §1). Modules talk through exported services
 // and domain events; repositories stay private to their module.
@@ -142,6 +144,13 @@ export class EscalationModule {}
 export class AutonomyModule {}
 
 @Module({
+  imports: [TenancyModule, AuditModule],
+  controllers: [VaultController],
+  providers: [VaultService],
+})
+export class VaultModule {}
+
+@Module({
   imports: [TenancyModule, AuditModule, ConversationModule],
   controllers: [AccountController],
 })
@@ -160,5 +169,6 @@ export const FEATURE_MODULES = [
   CallsModule,
   EscalationModule,
   AutonomyModule,
+  VaultModule,
   AccountModule,
 ];

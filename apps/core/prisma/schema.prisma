@@ -371,3 +371,19 @@ model Routine {
   @@index([tenantId])
   @@map("routine")
 }
+
+/// The owner's saved cards and logins, sealed with AES-256-GCM. Only hints ever leave the server.
+model VaultEntry {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  kind      String // card | login
+  label     String
+  hint      String
+  site      String?
+  sealed    String // iv.tag.ciphertext, base64url
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([tenantId])
+  @@map("vault_entry")
+}

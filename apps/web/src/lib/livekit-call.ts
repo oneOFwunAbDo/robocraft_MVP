@@ -68,15 +68,13 @@ export class LiveKitCall {
     const attrs = reader.info.attributes ?? {};
     const id = attrs['lk.segment_id'] ?? reader.info.id;
     const who = identity === this.#room.localParticipant.identity ? 'you' : 'friday';
-    let text = '';
+    const final = attrs['lk.transcription_final'] !== 'false';
+    let text: string;
     try {
-      for await (const chunk of reader) {
-        text += chunk;
-        this.handlers.onSegment({ id, who, text, final: false });
-      }
+      text = await reader.readAll();
     } catch {
-      // A stream can break off mid-way; keep what arrived.
+      return; // A stream can break off mid-way; the next one carries the text again.
     }
-    this.handlers.onSegment({ id, who, text, final: attrs['lk.transcription_final'] !== 'false' });
+    this.handlers.onSegment({ id, who, text, final });
   }
 }

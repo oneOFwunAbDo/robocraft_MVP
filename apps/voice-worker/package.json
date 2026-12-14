@@ -1,0 +1,22 @@
+{
+  "name": "@friday/voice-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "dev": "node --env-file-if-exists=../../.env --enable-source-maps dist/main.js start",
+    "start": "node --enable-source-maps dist/main.js start"
+  },
+  "dependencies": {
+    "@friday/api-client": "workspace:*",
+    "@friday/contracts": "workspace:*",
+    "@livekit/agents": "1.12.0"
+  },
+  "devDependencies": {
+    "@friday/tooling": "workspace:*",
+    "vitest": "5.1.1"
+  }
+}

@@ -15,6 +15,8 @@ packageExtensions:
 allowBuilds:
   "@prisma/engines": true
   prisma: true
+  # Its install script is a no-op (it ships prebuilt binaries); allowed so install doesn't stop.
+  "@livekit/local-inference": true
 
 minimumReleaseAgeExclude:
   - lucide-react-native@1.88.0

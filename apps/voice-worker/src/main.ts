@@ -1,0 +1,62 @@
+import { fileURLToPath } from 'node:url';
+import {
+  cli,
+  defineAgent,
+  inference,
+  type JobContext,
+  ServerOptions,
+  voice,
+} from '@livekit/agents';
+import { BrainBridge } from './brain.js';
+import { BrainLLM } from './brain-llm.js';
+
+/**
+ * Friday's voice worker (ADR-0003): joins each call's LiveKit room, hears the person through
+ * Deepgram and speaks through Cartesia (both via LiveKit Inference), and leaves every decision to
+ * core over the brain protocol.
+ */
+
+const CORE_URL = process.env.FRIDAY_CORE_URL ?? 'http://localhost:3000';
+const AGENT_NAME = process.env.FRIDAY_AGENT_NAME ?? 'friday';
+const STT_MODEL = process.env.FRIDAY_STT_MODEL ?? 'deepgram/nova-3';
+const TTS_MODEL = process.env.FRIDAY_TTS_MODEL ?? 'cartesia/sonic-3.5';
+/** Cartesia "Jacqueline": a calm, clear voice that also speaks Arabic. */
+const TTS_VOICE = process.env.FRIDAY_TTS_VOICE ?? '9626c31c-bec5-4cca-baa8-f8ba9e84c8bc';
+
+interface CallMetadata {
+  callSessionId?: string;
+  lang?: string;
+}
+
+export default defineAgent({
+  entry: async (ctx: JobContext) => {
+    const token = process.env.BRAIN_SERVICE_TOKEN;
+    if (!token) throw new Error('Set BRAIN_SERVICE_TOKEN (the same value as in core)');
+    const meta = JSON.parse(ctx.job.metadata || '{}') as CallMetadata;
+    if (!meta.callSessionId) throw new Error('Dispatched without a callSessionId');
+    const lang = meta.lang === 'ar' ? 'ar' : 'en';
+
+    await ctx.connect();
+    const brain = new BrainBridge(CORE_URL, token, meta.callSessionId, lang, {
+      onHangup: () => ctx.shutdown('friday hung up'),
+      onError: (message) => console.warn(`[brain] ${message}`),
+    });
+    ctx.addShutdownCallback(async () => brain.close());
+
+    const session = new voice.AgentSession({
+      stt: new inference.STT({ model: STT_MODEL, language: lang }),
+      tts: new inference.TTS({ model: TTS_MODEL, voice: TTS_VOICE, language: lang }),
+      llm: new BrainLLM(brain),
+    });
+    await session.start({
+      agent: new voice.Agent({ instructions: 'Replies come from Friday core.' }),
+      room: ctx.room,
+    });
+    await brain.ready;
+    session.say(ReadableStream.from(brain.greeting()));
+  },
+});
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: AGENT_NAME }));
+}

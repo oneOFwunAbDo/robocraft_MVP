@@ -141,11 +141,18 @@ export class PlaywrightBrowser implements BrowserPort {
     return this.#serial(async () => (await locate(await this.page(), target).count()) > 0);
   }
 
-  texts(target: PageTarget, limit = 20): Promise<string[]> {
+  texts(target: PageTarget, limit = 20, attribute?: string): Promise<string[]> {
     return this.#serial(async () => {
       const page = await this.page();
       const all = target.selector ? page.locator(target.selector) : locate(page, target);
-      const texts = await all.allInnerTexts().catch(() => [] as string[]);
+      const texts = await (attribute
+        ? all.evaluateAll(
+            // Without the attribute, the full text, including what only screen readers get.
+            (els, a) => els.map((e) => e.getAttribute(a) ?? e.textContent ?? ''),
+            attribute,
+          )
+        : all.allInnerTexts()
+      ).catch(() => [] as string[]);
       return texts
         .map((t) => t.replace(/\s+/g, ' ').trim())
         .filter(Boolean)

@@ -44,7 +44,10 @@ export interface BrowserPort {
   waitFor(target: PageTarget, timeoutMs?: number): Promise<boolean>;
   /** Whether the target exists right now (no waiting). */
   exists(target: PageTarget): Promise<boolean>;
-  /** The visible text of every match (the last `limit` of them). */
-  texts(target: PageTarget, limit?: number): Promise<string[]>;
+  /**
+   * The visible text of every match (the last `limit` of them). With `attribute` (e.g. aria-label),
+   * that attribute instead, or the element's full text, screen-reader-only parts included.
+   */
+  texts(target: PageTarget, limit?: number, attribute?: string): Promise<string[]>;
 }
 export const BrowserPort = definePort<BrowserPort>('browser');

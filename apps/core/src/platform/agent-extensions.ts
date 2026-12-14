@@ -89,3 +89,19 @@ export function addressKey(raw: string): string {
   if (/^[+\d\s()-]{8,}$/.test(s)) return `tel:${s.replace(/\D/g, '').slice(-9)}`;
   return s.replace(/^@/, '');
 }
+
+type SlotListener = (value: unknown) => Promise<void>;
+
+/** Modules that act when the owner answers something in onboarding (e.g. turn on inbox watching). */
+@Injectable()
+export class SlotListeners {
+  readonly #map = new Map<string, SlotListener[]>();
+
+  on(slot: string, fn: SlotListener): void {
+    this.#map.set(slot, [...(this.#map.get(slot) ?? []), fn]);
+  }
+
+  async changed(slot: string, value: unknown): Promise<void> {
+    for (const fn of this.#map.get(slot) ?? []) await fn(value);
+  }
+}

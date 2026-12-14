@@ -18,6 +18,7 @@ import { Ports } from '../../platform/adapters.js';
 import {
   ContextContributors,
   OwnAddresses,
+  SlotListeners,
   type TaskInfo,
   ToolCatalog,
 } from '../../platform/agent-extensions.js';
@@ -64,6 +65,7 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
     private readonly contributors: ContextContributors,
     private readonly tasks: TaskRepository,
     private readonly own: OwnAddresses,
+    private readonly slotListeners: SlotListeners,
   ) {}
 
   onModuleInit(): void {
@@ -156,6 +158,7 @@ export class OnboardingService implements OnModuleInit, OnApplicationBootstrap {
       await this.audit.record('onboarding.answered', { questionId, channel });
     });
     if (q.id === STOCK_QUESTION) await this.#setUpStock(memberId, String(parsed.data));
+    await this.slotListeners.changed(q.slot, parsed.data);
     return this.#publish(memberId);
   }
 

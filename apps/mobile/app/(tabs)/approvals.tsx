@@ -1,14 +1,15 @@
 import type { ApprovalDto } from '@friday/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlatList, RefreshControl, Text } from 'react-native';
+import { Inbox } from 'lucide-react-native';
+import { FlatList, RefreshControl } from 'react-native';
 import { ApprovalCard } from '../../src/approval-card';
 import { useClient } from '../../src/client';
 import { unlockToConfirm } from '../../src/confirm';
-import { useTheme } from '../../src/theme';
-import { Screen } from '../../src/ui';
+import { haptic } from '../../src/haptics';
+import { theme as t } from '../../src/theme';
+import { EmptyState, Screen } from '../../src/ui';
 
 export default function Approvals() {
-  const t = useTheme();
   const { api } = useClient();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['approvals', 'all'], queryFn: () => api.approvals('all') });
@@ -30,6 +31,8 @@ export default function Approvals() {
         await api.confirm(a.id, v.d);
       }
     },
+    onSuccess: (_, v) => (v.d === 'approve' ? haptic.success() : haptic.firm()),
+    onError: () => haptic.error(),
     onSettled: refresh,
   });
 
@@ -39,11 +42,23 @@ export default function Approvals() {
         data={list.data ?? []}
         keyExtractor={(a) => a.id}
         contentContainerStyle={{ padding: 16, gap: 12 }}
-        refreshControl={<RefreshControl refreshing={list.isFetching} onRefresh={refresh} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={list.isRefetching}
+            onRefresh={refresh}
+            tintColor={t.muted}
+            colors={[t.brand]}
+            progressBackgroundColor={t.raised}
+          />
+        }
         ListEmptyComponent={
-          <Text style={{ color: t.muted, textAlign: 'center', marginTop: 64 }}>
-            Nothing waiting. Friday asks here before spending money.
-          </Text>
+          list.isSuccess ? (
+            <EmptyState
+              icon={Inbox}
+              title="Nothing waiting"
+              body="Friday asks here before spending money or doing anything it can't undo."
+            />
+          ) : undefined
         }
         renderItem={({ item }) => (
           <ApprovalCard

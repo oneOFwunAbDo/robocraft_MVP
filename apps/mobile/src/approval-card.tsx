@@ -1,13 +1,14 @@
 import type { ApprovalDto } from '@friday/contracts';
+import { Check, X } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
-import { useTheme } from './theme';
+import { radius, theme as t, type } from './theme';
 import { Button, Card } from './ui';
 
 const tierLabel: Record<string, string> = {
   T0_READ: 'Read',
   T1_REVERSIBLE: 'Reversible',
   T2_FINANCIAL: 'Money',
-  T3_LEGAL_IRREVERSIBLE: 'Legal / irreversible',
+  T3_LEGAL_IRREVERSIBLE: 'Legal · irreversible',
 };
 
 export const money = (amount: number | null, currency: string | null) =>
@@ -21,7 +22,6 @@ export function ApprovalCard(props: {
   onDecide?: (d: 'approve' | 'reject') => void;
   onConfirm?: (d: 'approve' | 'reject') => void;
 }) {
-  const t = useTheme();
   const a = props.approval;
   const open = !['Approved', 'Rejected', 'Expired'].includes(a.state);
   const confirming = a.state === 'Confirming';
@@ -33,57 +33,60 @@ export function ApprovalCard(props: {
         ? t.bad
         : confirming
           ? t.brand
-          : t.muted;
+          : open
+            ? t.warn
+            : t.faint;
   return (
-    <Card style={confirming ? { borderColor: t.brand, borderWidth: 2 } : undefined}>
+    <Card style={[{ gap: 10 }, confirming && { borderColor: t.brand, borderWidth: 1.5 }]}>
       <View style={styles.row}>
-        <Text style={[styles.chip, { borderColor: t.line, color: t.ink }]}>
-          {tierLabel[a.riskTier] ?? a.riskTier}
-        </Text>
-        <Text style={{ color: tone, fontWeight: '600', fontSize: 12 }}>{a.state}</Text>
+        <View style={styles.chip}>
+          <Text style={[type.caption, { color: t.muted, fontWeight: '500' }]}>
+            {tierLabel[a.riskTier] ?? a.riskTier}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={[styles.dot, { backgroundColor: tone }]} />
+          <Text style={[type.caption, { color: tone, fontWeight: '600' }]}>
+            {open && !confirming ? 'Waiting for you' : a.state}
+          </Text>
+        </View>
       </View>
-      <Text style={[styles.summary, { color: t.ink }]}>{a.summary}</Text>
-      {amount && <Text style={[styles.amount, { color: t.ink }]}>{amount}</Text>}
+      <Text style={[type.headline, { color: open ? t.ink : t.muted, fontSize: 17 }]}>
+        {a.summary}
+      </Text>
+      {amount && (
+        <Text
+          style={[
+            type.largeTitle,
+            { color: open ? t.ink : t.muted, fontVariant: ['tabular-nums'] },
+          ]}
+        >
+          {amount}
+        </Text>
+      )}
       {confirming && (
-        <Text style={{ color: t.muted, marginTop: 6 }}>
+        <Text style={[type.footnote, { color: t.muted }]}>
           You said yes on the call. Money only moves after you confirm here.
         </Text>
       )}
       {open && (
-        <View style={[styles.row, { marginTop: 14 }]}>
-          {confirming ? (
-            <>
-              <Button
-                title={`Confirm ${amount ?? ''}`.trim()}
-                kind="good"
-                busy={props.busy}
-                onPress={() => props.onConfirm?.('approve')}
-                style={{ flex: 1 }}
-              />
-              <Button
-                title="Cancel"
-                kind="secondary"
-                disabled={props.busy}
-                onPress={() => props.onConfirm?.('reject')}
-              />
-            </>
-          ) : (
-            <>
-              <Button
-                title="Approve"
-                kind="good"
-                busy={props.busy}
-                onPress={() => props.onDecide?.('approve')}
-                style={{ flex: 1 }}
-              />
-              <Button
-                title="Reject"
-                kind="secondary"
-                disabled={props.busy}
-                onPress={() => props.onDecide?.('reject')}
-              />
-            </>
-          )}
+        <View style={[styles.row, { marginTop: 4 }]}>
+          <Button
+            title={confirming ? 'Cancel' : 'Reject'}
+            kind="secondary"
+            icon={X}
+            disabled={props.busy}
+            onPress={() => (confirming ? props.onConfirm : props.onDecide)?.('reject')}
+            style={{ flex: 1 }}
+          />
+          <Button
+            title={confirming ? `Confirm ${amount ?? ''}`.trim() : 'Approve'}
+            kind="good"
+            icon={Check}
+            busy={props.busy}
+            onPress={() => (confirming ? props.onConfirm : props.onDecide)?.('approve')}
+            style={{ flex: 1.4 }}
+          />
         </View>
       )}
     </Card>
@@ -91,14 +94,12 @@ export function ApprovalCard(props: {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'space-between' },
   chip: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    fontSize: 12,
+    backgroundColor: t.subtle,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
   },
-  summary: { fontSize: 18, fontWeight: '600', marginTop: 10 },
-  amount: { fontSize: 30, fontWeight: '700', marginTop: 4 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
 });

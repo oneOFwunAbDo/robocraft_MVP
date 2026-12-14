@@ -358,6 +358,7 @@ export async function snapshotOf(page: Page): Promise<PageSnapshot> {
   const main = await read(page.mainFrame(), 'e', MAX_ELEMENTS);
   const elements = [...main.elements];
   const frames = new Map<string, Frame>();
+  const texts = [main.text];
   // Payment and login forms often sit in iframes; list their fields too, with their own refs.
   for (const [i, frame] of page.frames().slice(1).entries()) {
     if (elements.length >= MAX_ELEMENTS || i >= 12 || frame.isDetached()) continue;
@@ -366,14 +367,23 @@ export async function snapshotOf(page: Page): Promise<PageSnapshot> {
     if (inner.elements.length === 0) continue;
     frames.set(prefix, frame);
     elements.push(...inner.elements);
+    // A form in an iframe (a checkout, say) often shows its own text: totals, errors.
+    if (inner.text) texts.push(inner.text);
   }
   frameRefs.set(page, frames);
   return {
     url: page.url(),
     title: await page.title().catch(() => ''),
-    text: main.text,
+    text: withFrames(texts),
     elements,
   };
+}
+
+/** The page's text, keeping room for what its iframes show. */
+function withFrames([main = '', ...frames]: string[]): string {
+  const extra = frames.join('\n\n').slice(0, MAX_TEXT / 2);
+  if (!extra) return main;
+  return `${main.slice(0, MAX_TEXT - extra.length)}\n\n${extra}`;
 }
 
 async function read(

@@ -1,64 +1,103 @@
 # Friday (جمعة)
 
-An autonomous AI business partner for small businesses. It runs the business with the owner, acts on its own within limits the owner sets, and calls the owner when it needs a decision.
+An AI business partner for small businesses. Friday watches the stock list, works out what is running low, prepares supplier orders, and sends them **only after the owner approves**. It uses live context, such as the weather in the business's city. If the owner doesn't answer, it sends a notification and then calls.
 
-- Architecture: [docs/architecture/](docs/architecture/README.md)
-- Decisions: [docs/adr/](docs/adr/README.md)
+- **Technical description** (architecture, tools, model, approval point, cost): [docs/TECHNICAL.md](docs/TECHNICAL.md)
+- **Data source statement**: [DATA.md](DATA.md) (synthetic data only)
+- Deeper design docs: [docs/architecture/](docs/architecture/README.md), decisions: [docs/adr/](docs/adr/README.md)
 
-## Run it
+Team Ice&Fire · Track: Small & Medium Enterprises · RoboCraft 2.0.0
 
-Needs Node 24 (22.18+ works), pnpm 12 and PostgreSQL 18 with pgvector.
+## Requirements
+
+- **Node.js 24** and **pnpm 12** (`npm i -g pnpm@12`)
+- **Docker** (or Podman) for the database, or any PostgreSQL 18
+- **A Claude model**, either of:
+  - the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) installed and signed in (`claude` on your PATH): no key needed;
+  - or an Anthropic API key: put `ANTHROPIC_API_KEY=...` in `.env`.
+- Internet access (Claude, email, weather and exchange-rate services)
+
+Linux, macOS and Windows (WSL) all work. Computer use (browser, WhatsApp Web, desktop apps) is an extra that only turns on under Windows/WSL.
+
+## Run it (about 5 minutes)
 
 ```sh
+git clone <this repository> friday && cd friday
+docker compose up -d --wait                 # PostgreSQL on localhost:54329
+cp .env.example .env                        # add ANTHROPIC_API_KEY here if you don't use the Claude Code CLI
 pnpm install
-podman run -d --name friday-pg -p 54329:5432 -e POSTGRES_USER=friday \
-  -e POSTGRES_PASSWORD=friday -e POSTGRES_DB=friday pgvector/pgvector:pg18
-cp .env.example .env
-pnpm --filter @friday/core db:deploy       # apply migrations
-pnpm build && pnpm dev                     # core on :3000, web on :5173
+pnpm build
+pnpm --filter @friday/core db:deploy        # create the tables
+pnpm dev                                    # core on :3000, web app on :5173
 ```
 
-Open http://localhost:5173 and sign in with any name (development sign-in).
+Open **http://localhost:5173**. `curl localhost:3000/health` shows which model adapter is in use (`claude-code` or `anthropic`).
 
-**The model.** If the Claude Code CLI is installed and signed in (`claude` on your PATH), Friday thinks with it, on your Claude Code login: no API key needed. If not, it uses the Claude API when `ANTHROPIC_API_KEY` is set. Set `FRIDAY__LLM__ADAPTER=claude-code`, `anthropic` or `demo` to choose explicitly.
+## The demo case (try this first)
 
-With neither, Friday uses an offline demo model. It understands only a few things (stock, yes, no), but the policy gate, approvals, escalation and calls are all real.
+1. On the sign-in page, click **Bagel café** under "Or try a sample business". It opens a made-up café with a profile and a stock list in which two items are below their reorder point.
+2. **Settings → Run it now** starts the daily review that normally runs on a schedule. Friday, on its own:
+   - reads the stock list and finds what is low;
+   - checks the **live weather forecast** for the café's city;
+   - works out quantities to get back to target levels and gets quotes;
+   - tries to place the orders.
+3. **The human approval point.** Orders spend money, so they stop. Open **Approvals**: each card shows the action, the supplier, the amount and the risk tier. **Press and hold** "Hold to sign" to approve, or press **Reject**.
+   - If you wait about a minute without answering, **Friday calls you** in the browser. You can answer and say or type "yes", but money still has to be signed on screen.
+4. After you approve, Friday **emails the purchase order to the supplier**. Open **Stock**: the order is "On the way". Click **See the email sent to …** to check the real sent email.
+5. **Chat** has Friday's report: what it checked, the weather, what it ordered, and the email links.
 
-### The demo
+**Where the email goes.** With no SMTP server configured, mail goes through [Ethereal](https://ethereal.email), a real SMTP service that keeps messages instead of delivering them, so every sent order has a public preview page. To deliver real email, set the `FRIDAY__MAIL__*` lines in `.env` (Gmail with an app password works).
 
-1. **First Day**: answer a few cards. Set a spend limit; it stays _Proposed_ until you confirm it.
-2. **Settings → Run it now**: Friday checks your stock list, finds an item below its reorder point, and wants to reorder it from its supplier. Money needs your OK, so it asks.
-3. Don't answer. It shows in the app, then pushes, then **Friday calls you** (after `ESCALATION_RING_AFTER_S`).
-4. Answer and say (or type) "yes". For money, a spoken yes is not enough: confirm on screen (ADR-0009).
-5. The order is placed, and Friday reports it in Chat.
+## Try your own inputs
 
-### The Android app
+Type into **Chat**, in English or Arabic. For example:
 
-`apps/mobile` is an Expo app (Android only, ADR-0003). It needs a development build, since it uses native modules: notifications, keystore, biometrics and LiveKit.
+- "How is my stock looking? Anything I need to order?"
+- "What's the weather this week, and should I order more of anything because of it?"
+- "Order 5000 cups right now." (Friday questions an implausible amount instead of blindly ordering)
+- "Email my accountant at accounts@numbers.example a summary of what's low." (sending in your name asks for approval first)
+- "We just received the coffee beans, update the stock." (marks the delivery received)
+- "We also keep oat milk, 6 cartons, reorder at 4, from Levant Dairy at 1.8 JOD." (adds an item)
+- "شو الوضع بالمخزون؟"
 
-```sh
-cd apps/mobile
-FRIDAY_API_URL=http://<your-computer-ip>:3000 pnpm android   # needs the Android SDK and a device or emulator
-```
+Or start from scratch: sign in with any name and business. **First day** asks a few questions about the business, and Friday knows only what you tell it. It never assumes the kind of business.
 
-To have Friday ring the phone while the app is closed, create a Firebase project and set `GOOGLE_SERVICES_JSON=./google-services.json` when building. On the core, set `FRIDAY__PUSH__*` (see `.env.example`). Without Firebase, the app still rings while it is open.
+## Offline fallback
+
+Without internet, set `FRIDAY__LLM__ADAPTER=demo` and `FRIDAY__SUPPLIER__ADAPTER=demo` in `.env`. A scripted offline model and an in-memory supplier then run the same flow: policy gate, approvals, escalation and calls. This mode is only for rehearsal and automated tests. The real system is the Claude model with real email.
+
+## Optional extras
+
+- **Computer use (Windows/WSL).** Friday can drive Edge (its own profile), WhatsApp Web (scan the QR code once), Gmail/Outlook webmail and Windows apps, and send WhatsApp voice notes. It turns on by default when `powershell.exe` is reachable, and `FRIDAY_COMPUTER_USE=off` turns it off.
+- **The Android app** (`apps/mobile`, Expo development build):
+
+  ```sh
+  cd apps/mobile
+  FRIDAY_API_URL=http://<your-computer-ip>:3000 pnpm android
+  ```
+
+  It shows approvals with biometric confirmation and rings for calls. Push while the app is closed needs Firebase (`FRIDAY__PUSH__*`, see `.env.example`).
 
 ## Develop
 
 ```sh
-pnpm check        # lint + dependency rules + typecheck + tests (core tests need Postgres)
-pnpm test         # tests only
+pnpm check        # lint + dependency rules + typecheck + tests (core tests need Postgres:
+                  #   TEST_DATABASE_URL=postgresql://friday:friday@localhost:54329/friday)
 pnpm e2e          # browser tests of the demo story (Playwright)
 ```
 
 ## Layout
 
-| Path                   | What                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `packages/contracts`   | Zod schemas shared by every app: policy tiers, chat events, brain protocol                                   |
-| `packages/adapter-kit` | Ports, `definePlugin` / `defineAdapter` / `defineTool`, registry, resolver, decorators                       |
-| `packages/test-kit`    | In-memory fakes for every port, and the contract suites real adapters must pass                              |
-| `packages/tooling`     | Shared tsconfig, Vitest config, dependency rules                                                             |
-| `apps/core`            | NestJS core: agent, policy, approvals, escalation, calls, onboarding                                         |
-| `apps/web`             | Web app: chat, approvals, First Day cards, browser calls                                                     |
-| `plugins/`             | One package per vendor adapter: Claude Code CLI, Claude API, demo model, pg-boss, dev sign-in, demo supplier |
+| Path | What |
+|---|---|
+| `apps/core` | NestJS core: agent runtime, policy gate, approvals and escalation, inventory, onboarding, calls, scheduled reviews |
+| `apps/web` | Web app: chat, approvals, stock, first day, settings, browser calls |
+| `apps/mobile` | Android app (Expo) |
+| `packages/contracts` | Zod schemas shared by every app |
+| `packages/adapter-kit` | Ports, `definePlugin` / `defineAdapter` / `defineTool`, resolver, decorators |
+| `packages/test-kit` | In-memory fakes for every port, and contract tests |
+| `plugins/mail-smtp` | Email (SMTP or Ethereal) and purchase orders by email |
+| `plugins/open-data` | Live weather (Open-Meteo) and exchange rates |
+| `plugins/llm-*` | Claude through the Claude Code CLI or the API, and the offline demo model |
+| `plugins/browser`, `plugins/desktop-windows` | Computer use: Edge, WhatsApp Web, webmail, Windows apps, voice notes |
+| `plugins/*` (others) | pg-boss queue, push (FCM), ringing, dev sign-in, demo supplier |

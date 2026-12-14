@@ -10,7 +10,18 @@ import type {
   StockItemDto,
   StockItemInput,
   StockItemPatch,
+  VaultEntryDto,
+  VaultEntryInput,
 } from '@friday/contracts';
+
+/** Work Friday does on a schedule the owner asked for. */
+export interface RoutineDto {
+  readonly id: string;
+  readonly title: string;
+  readonly instruction: string;
+  readonly when: string;
+  readonly lastRunAt: string | null;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -95,6 +106,11 @@ export function createApi(options: ApiOptions) {
     review: () => call<{ queued: boolean }>('POST', '/autonomy/review', {}),
     dailyReview: (enabled: boolean, hour: number) =>
       call<void>('POST', '/autonomy/daily-review', { enabled, hour }),
+    routines: () => call<RoutineDto[]>('GET', '/autonomy/routines'),
+    removeRoutine: (id: string) => call<void>('DELETE', `/autonomy/routines/${id}`),
+    vault: () => call<VaultEntryDto[]>('GET', '/vault'),
+    addToVault: (entry: VaultEntryInput) => call<VaultEntryDto>('POST', '/vault', entry),
+    removeFromVault: (id: string) => call<void>('DELETE', `/vault/${id}`),
     startCall: () => call<CallJoinDto>('POST', '/calls'),
     answerCall: (id: string) => call<CallJoinDto>('POST', `/calls/${id}/answer`),
     declineCall: (id: string) => call<void>('POST', `/calls/${id}/decline`),

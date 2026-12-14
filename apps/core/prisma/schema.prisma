@@ -356,3 +356,18 @@ model PurchaseOrder {
   @@index([tenantId, state])
   @@map("purchase_order")
 }
+
+/// Work Friday does on a schedule the owner asked for ("a summary every weekday at 8 on WhatsApp").
+model Routine {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  title       String
+  instruction String
+  cron        String // minute hour day-of-month month day-of-week, in the business's timezone
+  enabled     Boolean   @default(true)
+  lastRunAt   DateTime? @map("last_run_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([tenantId])
+  @@map("routine")
+}

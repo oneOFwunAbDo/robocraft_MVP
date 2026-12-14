@@ -11,6 +11,7 @@ import { ApprovalsService } from './approvals/approvals.service.js';
 import { AuditService } from './audit/audit.service.js';
 import { AutonomyController } from './autonomy/autonomy.controller.js';
 import { AutonomyService } from './autonomy/autonomy.service.js';
+import { RoutinesService } from './autonomy/routines.service.js';
 import { BrainHandler } from './calls/brain.handler.js';
 import { CallsController } from './calls/calls.controller.js';
 import { CallsRepository } from './calls/calls.repository.js';
@@ -135,8 +136,8 @@ export class EscalationModule {}
 @Module({
   imports: [TenancyModule, AuditModule, AgentModule],
   controllers: [AutonomyController],
-  providers: [AutonomyService],
-  exports: [AutonomyService],
+  providers: [AutonomyService, RoutinesService],
+  exports: [AutonomyService, RoutinesService],
 })
 export class AutonomyModule {}
 

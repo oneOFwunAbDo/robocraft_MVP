@@ -1,8 +1,19 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { ZodPipe } from '../../platform/http.js';
 import { AuthGuard, Roles } from '../tenancy/auth.guard.js';
 import { AutonomyService } from './autonomy.service.js';
+import { RoutinesService } from './routines.service.js';
 
 const RunBody = z.object({ goal: z.string().min(5).max(2000).optional() });
 const ScheduleBody = z.object({
@@ -14,7 +25,21 @@ const ScheduleBody = z.object({
 @UseGuards(AuthGuard)
 @Roles('owner', 'manager')
 export class AutonomyController {
-  constructor(private readonly autonomy: AutonomyService) {}
+  constructor(
+    private readonly autonomy: AutonomyService,
+    private readonly routines: RoutinesService,
+  ) {}
+
+  @Get('routines')
+  listRoutines() {
+    return this.routines.list();
+  }
+
+  @Delete('routines/:id')
+  @HttpCode(204)
+  async removeRoutine(@Param('id') id: string) {
+    if (!(await this.routines.remove(id))) throw new NotFoundException('No such routine');
+  }
 
   /** Runs the business review now, in the background. The report arrives in the chat. */
   @Post('review')

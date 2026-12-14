@@ -47,7 +47,8 @@ export function Markdown({ text }: { text: string }) {
 
 function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+  const re =
+    /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)<>]+[^\s)<>.,;:!?'"]|\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
   let last = 0;
   let n = 0;
   for (const m of text.matchAll(re)) {
@@ -55,7 +56,23 @@ function inline(text: string): ReactNode[] {
     if (at > last) out.push(text.slice(last, at));
     const t = m[0];
     const k = `${n++}`;
-    if (t.startsWith('**'))
+    const md = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(t);
+    if (md || /^https?:\/\//.test(t)) {
+      const href = md ? (md[2] ?? '') : t;
+      out.push(
+        <a
+          key={k}
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-accent underline underline-offset-4 break-all"
+        >
+          {md
+            ? md[1]
+            : href.replace(/^https?:\/\//, '').slice(0, 48) + (href.length > 56 ? '…' : '')}
+        </a>,
+      );
+    } else if (t.startsWith('**'))
       out.push(
         <strong key={k} className="font-semibold">
           {t.slice(2, -2)}

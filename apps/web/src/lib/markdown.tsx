@@ -53,34 +53,42 @@ export function Markdown({ text }: { text: string }) {
             </div>
           );
         }
-        const bullet = lines.every((l) => /^\s*[-*•]\s+/.test(l));
-        const numbered = lines.every((l) => /^\s*\d+[.)]\s+/.test(l));
-        if (bullet || numbered) {
-          const Tag = numbered ? 'ol' : 'ul';
-          return (
-            <Tag
-              key={key}
-              className={`my-2 space-y-1 ps-5 ${numbered ? 'list-decimal' : 'list-disc'}`}
-            >
-              {lines.map((l, j) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: lines of a finished message never reorder
-                <li key={`${j}-${l.length}`}>
-                  {inline(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))}
-                </li>
-              ))}
-            </Tag>
-          );
+        // Runs of list lines become lists; other lines become paragraphs with line breaks.
+        const runs: { kind: 'ul' | 'ol' | 'p'; lines: string[] }[] = [];
+        for (const l of lines) {
+          const kind = /^\s*[-*•]\s+/.test(l) ? 'ul' : /^\s*\d+[.)]\s+/.test(l) ? 'ol' : 'p';
+          const last = runs.at(-1);
+          if (last?.kind === kind) last.lines.push(l);
+          else runs.push({ kind, lines: [l] });
         }
         return (
-          <p key={key} className="my-2 first:mt-0 last:mb-0">
-            {lines.map((l, j) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines of a finished message never reorder
-              <Fragment key={`${j}-${l.length}`}>
-                {j > 0 && <br />}
-                {inline(l)}
-              </Fragment>
-            ))}
-          </p>
+          <Fragment key={key}>
+            {runs.map((run, r) =>
+              run.kind === 'p' ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: parts of a finished message never reorder
+                <p key={r} className="my-2 first:mt-0 last:mb-0">
+                  {run.lines.map((l, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: lines of a finished message never reorder
+                    <Fragment key={j}>
+                      {j > 0 && <br />}
+                      {inline(l)}
+                    </Fragment>
+                  ))}
+                </p>
+              ) : (
+                <run.kind
+                  // biome-ignore lint/suspicious/noArrayIndexKey: parts of a finished message never reorder
+                  key={r}
+                  className={`my-2 space-y-1 ps-5 ${run.kind === 'ol' ? 'list-decimal' : 'list-disc'}`}
+                >
+                  {run.lines.map((l, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: lines of a finished message never reorder
+                    <li key={j}>{inline(l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ''))}</li>
+                  ))}
+                </run.kind>
+              ),
+            )}
+          </Fragment>
         );
       })}
     </>

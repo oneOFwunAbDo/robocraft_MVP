@@ -315,7 +315,8 @@ export async function snapshotOf(page: Page): Promise<PageSnapshot> {
             (el as HTMLElement).textContent ||
             e.placeholder ||
             (e.labels?.[0]?.textContent ?? '') ||
-            e.value ||
+            // Only buttons show their value: a typed password or card number must never leak.
+            (e.type === 'submit' || e.type === 'button' ? e.value : '') ||
             el.getAttribute('name') ||
             '';
           return text.replace(/\s+/g, ' ').trim().slice(0, 80);

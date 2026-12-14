@@ -147,7 +147,11 @@ export async function sendEmail(browser: BrowserPort, provider: Webmail, e: Emai
 }
 
 /** Chats with unread messages, newest first; if none are unread, the most recent chats. */
-export async function whatsappInbox(browser: BrowserPort, limit: number): Promise<string[]> {
+export async function whatsappInbox(
+  browser: BrowserPort,
+  limit: number,
+  unreadOnly = false,
+): Promise<string[]> {
   const rows = '#pane-side [role="row"], #pane-side [role="listitem"]';
   const unread = await browser.texts(
     {
@@ -155,7 +159,8 @@ export async function whatsappInbox(browser: BrowserPort, limit: number): Promis
     },
     200,
   );
-  const list = unread.length > 0 ? unread : await browser.texts({ selector: rows }, 200);
+  const list =
+    unread.length > 0 || unreadOnly ? unread : await browser.texts({ selector: rows }, 200);
   return list.slice(0, limit);
 }
 

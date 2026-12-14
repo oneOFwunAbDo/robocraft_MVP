@@ -249,12 +249,15 @@ const whatsappTools = [
     risk: 'T0_READ',
     latency: 'slow',
     requires: [BrowserPort],
-    input: z.object({ limit: z.number().int().min(1).max(30).default(10) }),
+    input: z.object({
+      limit: z.number().int().min(1).max(30).default(10),
+      unreadOnly: z.boolean().default(false).describe('Only chats with unread messages'),
+    }),
     output: z.object({ chats: z.array(z.string()) }),
-    run: async ({ limit }, ctx) => {
+    run: async ({ limit, unreadOnly }, ctx) => {
       const browser = await ctx.port(BrowserPort);
       if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
-      return { chats: await whatsappInbox(browser, limit) };
+      return { chats: await whatsappInbox(browser, limit, unreadOnly) };
     },
   }),
   defineTool({

@@ -11,10 +11,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: 'friday',
   version: '0.1.0',
   orientation: 'portrait',
-  userInterfaceStyle: 'automatic',
+  // Dark only, like the website: the same surfaces, the same blue.
+  userInterfaceStyle: 'dark',
+  backgroundColor: '#0a0a0c',
+  icon: './assets/icon.png',
   platforms: ['android'],
   android: {
     package: 'app.friday.android',
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-foreground.png',
+      monochromeImage: './assets/adaptive-monochrome.png',
+      backgroundColor: '#4a8df5',
+    },
     ...(process.env.GOOGLE_SERVICES_JSON
       ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
       : {}),
@@ -31,7 +39,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-secure-store',
     ['expo-local-authentication', {}],
-    ['expo-notifications', { color: '#d9662b' }],
+    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#4a8df5' }],
+    [
+      'expo-splash-screen',
+      { image: './assets/splash.png', imageWidth: 96, backgroundColor: '#0a0a0c' },
+    ],
     '@livekit/react-native-expo-plugin',
     '@config-plugins/react-native-webrtc',
     // Plain http to a server on the local network (development builds).

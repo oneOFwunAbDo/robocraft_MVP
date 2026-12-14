@@ -500,7 +500,11 @@ function Field({
     <label className={`block ${className ?? ''}`}>
       <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
         {label}
-        {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
+        {hint && (
+          <span aria-hidden className="text-xs font-normal text-muted">
+            {hint}
+          </span>
+        )}
       </span>
       {children}
     </label>

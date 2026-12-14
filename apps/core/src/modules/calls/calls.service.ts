@@ -9,6 +9,7 @@ import {
   NotFoundException,
   type OnApplicationBootstrap,
   type OnModuleInit,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Ports } from '../../platform/adapters.js';
@@ -232,17 +233,26 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
     const media = await this.ports.optional(MediaPort, call.tenantId);
     if (!media) return { callSessionId: call.id, mode: 'browser' };
     const member = await this.tenancy.member(call.tenantId, call.memberId);
-    const session = await media.createSession({
-      room: call.room,
-      identity: `member-${member.id}`,
-      name: member.displayName,
-      metadata: {
-        callSessionId: call.id,
-        tenantId: call.tenantId,
-        memberId: member.id,
-        lang: member.locale,
-      },
-    });
+    let session: Awaited<ReturnType<typeof media.createSession>>;
+    try {
+      session = await media.createSession({
+        room: call.room,
+        identity: `member-${member.id}`,
+        name: member.displayName,
+        metadata: {
+          callSessionId: call.id,
+          tenantId: call.tenantId,
+          memberId: member.id,
+          lang: member.locale,
+        },
+      });
+    } catch (error) {
+      this.#log.warn(`voice service unreachable for call ${call.id}: ${String(error)}`);
+      await this.end(call.id).catch(() => {});
+      throw new ServiceUnavailableException(
+        "Couldn't reach the voice service. Try calling again in a moment.",
+      );
+    }
     return { callSessionId: call.id, mode: 'livekit', livekit: session };
   }
 

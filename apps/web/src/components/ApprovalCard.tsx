@@ -1,5 +1,8 @@
 import type { ApprovalDto } from '@friday/contracts';
 import { Check, Clock, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { HoldButton } from './HoldButton';
 
 const tierLabel: Record<string, string> = {
@@ -46,53 +49,51 @@ export function ApprovalCard({
   const decide = confirming ? onConfirm : onDecide;
   const signed = confirming || needsSignature(approval);
 
+  const when = new Date(open ? approval.expiresAt : approval.createdAt).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
   return (
     <article
       data-testid="approval"
-      className={`surface relative animate-rise overflow-hidden p-5 md:p-6 ${open ? '' : 'opacity-80'}`}
+      className={cn(
+        'relative animate-rise overflow-hidden rounded-xl border bg-card p-5',
+        open ? 'border-warning/30' : 'opacity-75',
+      )}
     >
-      {open && <span aria-hidden className="absolute inset-y-0 start-0 w-1 bg-signal" />}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="rounded-md bg-sunk px-2 py-0.5 text-xs font-medium text-muted">
-          {tierLabel[approval.riskTier] ?? approval.riskTier}
-        </span>
-        <span
-          className={`inline-flex items-center gap-1 font-medium ${
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Badge variant="outline">{tierLabel[approval.riskTier] ?? approval.riskTier}</Badge>
+        <Badge
+          variant={
             approval.state === 'Approved'
-              ? 'text-good'
+              ? 'success'
               : approval.state === 'Rejected'
-                ? 'text-bad'
+                ? 'destructive'
                 : open
-                  ? 'text-ink'
-                  : 'text-muted'
-          }`}
+                  ? 'warning'
+                  : 'secondary'
+          }
         >
-          {approval.state === 'Approved' && <Check className="size-4" aria-hidden />}
-          {approval.state === 'Rejected' && <X className="size-4" aria-hidden />}
+          {approval.state === 'Approved' && <Check aria-hidden />}
+          {approval.state === 'Rejected' && <X aria-hidden />}
           {stateLabel[approval.state] ?? approval.state}
           <span className="sr-only"> ({approval.state})</span>
-        </span>
-        <span className="ms-auto inline-flex items-center gap-1 text-muted">
+        </Badge>
+        <span className="ms-auto inline-flex items-center gap-1 text-muted-foreground">
           <Clock className="size-3.5" aria-hidden />
-          {open
-            ? `until ${new Date(approval.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
-            : new Date(approval.createdAt).toLocaleString(undefined, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}
+          {open ? `until ${when}` : when}
         </span>
       </div>
 
-      <p className="mt-3 text-lg leading-snug font-medium text-balance" dir="auto">
+      <p className="mt-3 text-base leading-snug font-medium text-balance" dir="auto">
         {approval.summary}
       </p>
       {amount && (
-        <p className="mt-1 text-[34px] leading-tight font-semibold tracking-tight tabular-nums">
-          {amount}
-        </p>
+        <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{amount}</p>
       )}
       {confirming && (
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-2 text-sm text-muted-foreground">
           You said yes on the call. Money only moves after you sign here.
         </p>
       )}
@@ -110,23 +111,13 @@ export function ApprovalCard({
               Hold to sign{amount ? ` · ${amount}` : ''}
             </HoldButton>
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => decide('approve')}
-              className="btn-primary flex-1"
-            >
+            <Button size="lg" className="flex-1" disabled={busy} onClick={() => decide('approve')}>
               Approve
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => decide('reject')}
-            className="btn-quiet px-5"
-          >
+          <Button size="lg" variant="outline" disabled={busy} onClick={() => decide('reject')}>
             {confirming ? 'Cancel' : 'Reject'}
-          </button>
+          </Button>
         </div>
       )}
     </article>

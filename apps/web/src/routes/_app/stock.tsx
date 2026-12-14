@@ -1,10 +1,30 @@
 import type { PurchaseOrderDto, StockItemDto, StockItemInput } from '@friday/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { ExternalLink, Package, Pencil, Plus, Truck, X } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { ExternalLink, Package, Pencil, Plus, Truck } from 'lucide-react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { money } from '../../components/ApprovalCard';
-import { Empty, PageHeader } from '../../components/ui';
+import { EmptyState, PageHeader } from '../../components/page';
 import { api } from '../../lib/api';
 import { useMe } from '../_app';
 
@@ -54,42 +74,56 @@ function Stock() {
     <section className="mx-auto max-w-4xl">
       <PageHeader
         title="Stock"
-        sub={
+        description={
           items.length === 0
             ? 'What you keep and reorder. Friday watches it and asks before ordering.'
             : `${items.length} ${items.length === 1 ? 'item' : 'items'}${low ? `, ${low} running low` : ''}.`
         }
       >
-        <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
-          <Plus className="size-4" aria-hidden />
+        <Button onClick={() => setEditing('new')}>
+          <Plus aria-hidden />
           Add item
-        </button>
+        </Button>
       </PageHeader>
 
       {stock.isSuccess && items.length === 0 && (
-        <Empty icon={<Package className="size-5" />} title="No stock list yet">
+        <EmptyState icon={<Package />} title="No stock list yet">
           Add the things you reorder, or tell Friday in Chat ("we keep A, B and C") and it fills
           this in. Not every business keeps stock, and that's fine.
-        </Empty>
+        </EmptyState>
       )}
 
       {items.length > 0 && (
-        <ul className="surface divide-y divide-line overflow-hidden" data-testid="stock-items">
-          {items.map((i) => (
-            <ItemRow
-              key={i.id}
-              item={i}
-              currency={currency}
-              onEdit={() => setEditing(i)}
-              onOrder={() => setOrdering(i)}
-            />
-          ))}
-        </ul>
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <Table data-testid="stock-items">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="ps-4">Item</TableHead>
+                <TableHead className="hidden md:table-cell">Supplier</TableHead>
+                <TableHead className="w-44">On hand</TableHead>
+                <TableHead className="w-px pe-4">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((i) => (
+                <ItemRow
+                  key={i.id}
+                  item={i}
+                  currency={currency}
+                  onEdit={() => setEditing(i)}
+                  onOrder={() => setOrdering(i)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       {orders.length > 0 && (
         <>
-          <h2 className="mt-10 mb-3 text-lg font-semibold">On the way</h2>
+          <h2 className="mt-10 mb-3 text-base font-semibold">On the way</h2>
           <ul className="space-y-2">
             {orders.map((o) => (
               <OrderRow
@@ -141,64 +175,59 @@ function ItemRow({
   onOrder: () => void;
 }) {
   const fill = i.targetLevel > 0 ? Math.min(1, (i.onHand + i.onOrder) / i.targetLevel) : null;
+  const supplier =
+    [
+      i.supplier,
+      i.unitCost !== null ? `${money(i.unitCost, currency)} / ${i.unit}` : null,
+      i.deliveryDays !== null ? `${i.deliveryDays}d delivery` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'No supplier yet';
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 md:px-5">
-      <div className="min-w-0 flex-1 basis-48">
+    <TableRow>
+      <TableCell className="ps-4">
         <div className="flex items-center gap-2">
           <span className="truncate font-medium" dir="auto">
             {i.name}
           </span>
-          {i.low && (
-            <span className="rounded-md bg-signal px-1.5 py-0.5 text-xs font-semibold text-signal-ink">
-              Low
-            </span>
+          {i.low && <Badge variant="warning">Low</Badge>}
+        </div>
+        <div className="mt-0.5 truncate text-xs text-muted-foreground md:hidden" dir="auto">
+          {supplier}
+        </div>
+      </TableCell>
+      <TableCell className="hidden text-muted-foreground md:table-cell" dir="auto">
+        {supplier}
+      </TableCell>
+      <TableCell>
+        <div className="tabular-nums">
+          <span className="font-semibold">{fmt(i.onHand)}</span>{' '}
+          <span className="text-muted-foreground">{i.unit}</span>
+          {i.onOrder > 0 && (
+            <span className="text-xs text-muted-foreground"> +{fmt(i.onOrder)} coming</span>
           )}
         </div>
-        <div className="mt-0.5 truncate text-sm text-muted" dir="auto">
-          {[
-            i.supplier,
-            i.unitCost !== null ? `${money(i.unitCost, currency)} / ${i.unit}` : null,
-            i.deliveryDays !== null ? `${i.deliveryDays}d delivery` : null,
-          ]
-            .filter(Boolean)
-            .join('  ·  ') || 'No supplier yet'}
-        </div>
-      </div>
-      <div className="w-40 text-sm">
-        <div className="tabular-nums">
-          <span className="text-base font-semibold">{fmt(i.onHand)}</span>{' '}
-          <span className="text-muted">{i.unit}</span>
-          {i.onOrder > 0 && <span className="text-muted"> +{fmt(i.onOrder)} coming</span>}
-        </div>
         {fill !== null && (
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sunk" aria-hidden>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
             <div
-              className={`h-full rounded-full ${i.low ? 'bg-signal' : 'bg-accent'}`}
+              className={cn('h-full rounded-full', i.low ? 'bg-warning' : 'bg-foreground/60')}
               style={{ width: `${Math.max(4, fill * 100)}%` }}
             />
           </div>
         )}
-      </div>
-      <div className="flex gap-1.5">
-        <button
-          type="button"
-          className="btn-quiet px-3 py-2 text-sm"
-          onClick={onOrder}
-          aria-label={`Order ${i.name}`}
-        >
-          <Truck className="size-4" aria-hidden />
-          Order
-        </button>
-        <button
-          type="button"
-          className="btn-quiet px-3 py-2"
-          onClick={onEdit}
-          aria-label={`Edit ${i.name}`}
-        >
-          <Pencil className="size-4" aria-hidden />
-        </button>
-      </div>
-    </li>
+      </TableCell>
+      <TableCell className="pe-4">
+        <div className="flex justify-end gap-1.5">
+          <Button variant="outline" size="sm" onClick={onOrder} aria-label={`Order ${i.name}`}>
+            <Truck aria-hidden />
+            Order
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={`Edit ${i.name}`}>
+            <Pencil aria-hidden />
+          </Button>
+        </div>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -215,92 +244,61 @@ function OrderRow({
 }) {
   return (
     <li
-      className="surface flex flex-wrap items-center gap-3 px-4 py-3"
+      className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3"
       data-testid="purchase-order"
     >
       <div className="min-w-0 flex-1">
-        <div className="font-medium" dir="auto">
+        <div className="text-sm font-medium" dir="auto">
           {fmt(o.qty)} {o.unit} {o.itemName}
         </div>
-        <div className="text-sm text-muted" dir="auto">
+        <div className="text-xs text-muted-foreground" dir="auto">
           {[o.supplier, o.reference, o.eta ? `due ${o.eta}` : null, money(o.total, o.currency)]
             .filter(Boolean)
-            .join('  ·  ')}
+            .join(' · ')}
         </div>
         {o.link && (
           <a
             href={o.link}
             target="_blank"
             rel="noreferrer"
-            className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline"
+            className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand underline-offset-4 hover:underline"
           >
             See the email sent to {o.supplier}
-            <ExternalLink className="size-3.5" aria-hidden />
+            <ExternalLink className="size-3" aria-hidden />
           </a>
         )}
       </div>
-      <button
-        type="button"
-        className="btn-primary px-3 py-2 text-sm"
-        disabled={busy}
-        onClick={onReceive}
-      >
+      <Button size="sm" disabled={busy} onClick={onReceive}>
         It arrived
-      </button>
-      <button
-        type="button"
-        className="btn-quiet px-3 py-2 text-sm"
-        disabled={busy}
-        onClick={onCancel}
-      >
+      </Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={onCancel}>
         Cancel
-      </button>
+      </Button>
     </li>
   );
 }
 
-/** A panel that slides up on phones and sits centred on bigger screens. */
 function Sheet({
   title,
+  description,
   onClose,
   children,
 }: {
   title: string;
+  description?: string;
   onClose: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center md:items-center"
-      role="dialog"
-      aria-label={title}
-    >
-      <button
-        type="button"
-        aria-label="Close"
-        className="absolute inset-0 animate-fade bg-night/40"
-        onClick={onClose}
-      />
-      <div className="relative max-h-[92dvh] w-full max-w-lg animate-rise overflow-y-auto rounded-t-3xl bg-card p-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] shadow-2xl md:rounded-3xl">
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="press rounded-full p-2 text-muted"
-            aria-label="Close"
-          >
-            <X className="size-5" aria-hidden />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
         {children}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -363,68 +361,79 @@ function ItemSheet({
     <Sheet title={item ? 'Edit item' : 'Add item'} onClose={onClose}>
       <form onSubmit={submit} className="grid grid-cols-2 gap-4">
         <Field label="Item name" className="col-span-2">
-          <input className="field" value={f.name} onChange={set('name')} dir="auto" required />
+          {(id) => <Input id={id} value={f.name} onChange={set('name')} dir="auto" required />}
         </Field>
         <Field label="Unit" hint="box, kg, bunch…">
-          <input className="field" value={f.unit} onChange={set('unit')} dir="auto" />
+          {(id) => <Input id={id} value={f.unit} onChange={set('unit')} dir="auto" />}
         </Field>
         <Field label="On hand">
-          <input className="field" inputMode="decimal" value={f.onHand} onChange={set('onHand')} />
+          {(id) => <Input id={id} inputMode="decimal" value={f.onHand} onChange={set('onHand')} />}
         </Field>
         <Field label="Reorder when below">
-          <input
-            className="field"
-            inputMode="decimal"
-            value={f.reorderPoint}
-            onChange={set('reorderPoint')}
-          />
+          {(id) => (
+            <Input
+              id={id}
+              inputMode="decimal"
+              value={f.reorderPoint}
+              onChange={set('reorderPoint')}
+            />
+          )}
         </Field>
         <Field label="Refill to">
-          <input
-            className="field"
-            inputMode="decimal"
-            value={f.targetLevel}
-            onChange={set('targetLevel')}
-          />
+          {(id) => (
+            <Input
+              id={id}
+              inputMode="decimal"
+              value={f.targetLevel}
+              onChange={set('targetLevel')}
+            />
+          )}
         </Field>
         <Field label="Supplier">
-          <input className="field" value={f.supplier} onChange={set('supplier')} dir="auto" />
+          {(id) => <Input id={id} value={f.supplier} onChange={set('supplier')} dir="auto" />}
         </Field>
         <Field label="Supplier email" hint="orders go here">
-          <input
-            className="field"
-            type="email"
-            inputMode="email"
-            autoComplete="off"
-            value={f.supplierEmail}
-            onChange={set('supplierEmail')}
-          />
+          {(id) => (
+            <Input
+              id={id}
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              value={f.supplierEmail}
+              onChange={set('supplierEmail')}
+            />
+          )}
         </Field>
         <Field label={`Price per unit (${currency})`}>
-          <input
-            className="field"
-            inputMode="decimal"
-            value={f.unitCost}
-            onChange={set('unitCost')}
-          />
+          {(id) => (
+            <Input id={id} inputMode="decimal" value={f.unitCost} onChange={set('unitCost')} />
+          )}
         </Field>
         <Field label="Delivery (days)">
-          <input
-            className="field"
-            inputMode="numeric"
-            value={f.deliveryDays}
-            onChange={set('deliveryDays')}
-          />
+          {(id) => (
+            <Input
+              id={id}
+              inputMode="numeric"
+              value={f.deliveryDays}
+              onChange={set('deliveryDays')}
+            />
+          )}
         </Field>
-        {error && <p className="col-span-2 text-sm text-bad">{error}</p>}
+        {error && <p className="col-span-2 text-sm text-destructive">{error}</p>}
         <div className="col-span-2 mt-1 flex gap-2">
-          <button type="submit" className="btn-primary flex-1" disabled={busy || !f.name.trim()}>
+          <Button type="submit" size="lg" className="flex-1" disabled={busy || !f.name.trim()}>
             Save item
-          </button>
+          </Button>
           {onRemove && (
-            <button type="button" className="btn-quiet text-bad" disabled={busy} onClick={onRemove}>
+            <Button
+              type="button"
+              size="lg"
+              variant="destructive"
+              disabled={busy}
+              onClick={onRemove}
+            >
               Remove
-            </button>
+            </Button>
           )}
         </div>
       </form>
@@ -461,24 +470,27 @@ function OrderSheet({
         className="space-y-4"
       >
         <Field label={`How many (${item.unit})`}>
-          <input
-            className="field text-lg"
-            inputMode="decimal"
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-          />
+          {(id) => (
+            <Input
+              id={id}
+              className="h-10 text-base"
+              inputMode="decimal"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+            />
+          )}
         </Field>
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted-foreground">
           {item.supplier ? `From ${item.supplier}.` : 'No supplier set for this item.'}
           {total ? ` About ${total}.` : ''}{' '}
           {item.supplierEmail
             ? `The order is emailed to ${item.supplierEmail}. You're placing it yourself, so Friday won't ask.`
             : 'No supplier email yet: add one to the item so the order can be sent.'}
         </p>
-        {error && <p className="text-sm text-bad">{error}</p>}
-        <button type="submit" className="btn-primary w-full" disabled={busy || !(n > 0)}>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <Button type="submit" size="lg" className="w-full" disabled={busy || !(n > 0)}>
           Place order
-        </button>
+        </Button>
       </form>
     </Sheet>
   );
@@ -493,20 +505,20 @@ function Field({
   label: string;
   hint?: string;
   className?: string;
-  children: React.ReactNode;
+  children: (id: string) => ReactNode;
 }) {
+  const id = useId();
   return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the control is passed in as children
-    <label className={`block ${className ?? ''}`}>
-      <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
-        {label}
+    <div className={cn('space-y-2', className)}>
+      <div className="flex items-baseline justify-between">
+        <Label htmlFor={id}>{label}</Label>
         {hint && (
-          <span aria-hidden className="text-xs font-normal text-muted">
+          <span aria-hidden className="text-xs text-muted-foreground">
             {hint}
           </span>
         )}
-      </span>
-      {children}
-    </label>
+      </div>
+      {children(id)}
+    </div>
   );
 }

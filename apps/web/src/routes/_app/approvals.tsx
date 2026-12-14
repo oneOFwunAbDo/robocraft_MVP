@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { PenLine } from 'lucide-react';
 import { useState } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ApprovalCard } from '../../components/ApprovalCard';
-import { Empty, PageHeader, Segmented } from '../../components/ui';
+import { EmptyState, PageHeader } from '../../components/page';
 import { api } from '../../lib/api';
 
 export const Route = createFileRoute('/_app/approvals')({ component: Approvals });
@@ -28,24 +29,21 @@ function Approvals() {
     <section className="mx-auto max-w-3xl">
       <PageHeader
         title="Approvals"
-        sub="What Friday wants to do that needs your yes. It asks here first, then sends a notification, then calls."
+        description="What Friday wants to do that needs your yes. It asks here first, then sends a notification, then calls."
       >
-        <Segmented
-          label="Show"
-          value={show}
-          onChange={setShow}
-          options={[
-            { value: 'open', label: 'Waiting' },
-            { value: 'all', label: 'History' },
-          ]}
-        />
+        <Tabs value={show} onValueChange={(v) => setShow(v as 'open' | 'all')}>
+          <TabsList aria-label="Show">
+            <TabsTrigger value="open">Waiting</TabsTrigger>
+            <TabsTrigger value="all">History</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </PageHeader>
-      {error && <p className="mb-3 text-sm text-bad">{error.message}</p>}
+      {error && <p className="mb-3 text-sm text-destructive">{error.message}</p>}
       <div className="space-y-3">
         {list.data?.length === 0 && (
-          <Empty icon={<PenLine className="size-5" />} title="Nothing needs you right now">
+          <EmptyState icon={<PenLine />} title="Nothing needs you right now">
             {show === 'open' ? 'When something does, it shows up here.' : 'No decisions yet.'}
-          </Empty>
+          </EmptyState>
         )}
         {list.data?.map((a) => (
           <ApprovalCard

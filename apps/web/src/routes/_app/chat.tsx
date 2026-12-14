@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { ArrowUp, Info } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { api } from '../../lib/api';
 import { Markdown } from '../../lib/markdown';
 import { useRealtime, useServerEvents } from '../../lib/realtime';
@@ -77,26 +78,29 @@ function Chat() {
 
   const list = messages.data ?? [];
   return (
-    <section className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl flex-col md:min-h-[calc(100dvh-5rem)]">
+    <section className="mx-auto flex min-h-[calc(100dvh-8.5rem)] max-w-3xl flex-col">
       <h1 className="sr-only">Chat</h1>
-      <div className="flex-1 space-y-5 pb-6" data-testid="messages">
+      <div className="flex-1 space-y-6 pb-6" data-testid="messages">
         {list.length === 0 && !streaming && (
-          <div className="mt-[12vh] animate-rise">
-            <p className="text-[28px] leading-tight font-semibold tracking-tight">
+          <div className="mt-[10vh] animate-rise">
+            <span className="mb-5 inline-flex size-10 items-center justify-center rounded-lg bg-brand text-lg font-bold text-brand-foreground">
+              F
+            </span>
+            <p className="text-2xl font-semibold tracking-tight">
               Hi{me ? ` ${me.member.displayName}` : ''}. What's going on in the business?
             </p>
-            <p className="mt-2 text-muted">
+            <p className="mt-2 text-sm text-muted-foreground">
               Ask about anything, or tell Friday something to remember. It only knows what you tell
               it.
             </p>
-            <div className="mt-6 flex flex-wrap gap-2">
+            <div className="mt-6 grid gap-2 sm:grid-cols-3">
               {STARTERS.map((s) => (
                 <button
                   key={s}
                   type="button"
                   disabled={!connected}
                   onClick={() => post(s)}
-                  className="btn-quiet rounded-full px-4 py-2 text-sm"
+                  className="rounded-lg border bg-card px-3.5 py-3 text-start text-sm text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground disabled:opacity-50"
                 >
                   {s}
                 </button>
@@ -112,7 +116,7 @@ function Chat() {
       </div>
       <form
         onSubmit={submit}
-        className="sticky bottom-24 flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-[0_12px_30px_-18px_rgb(20_33_61/0.4)] md:bottom-6"
+        className="sticky bottom-4 flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-ring/60"
       >
         <textarea
           aria-label="Message Friday"
@@ -122,16 +126,17 @@ function Chat() {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
           placeholder={connected ? 'Message Friday' : 'Reconnecting…'}
-          className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base outline-none [field-sizing:content] placeholder:text-muted/70"
+          className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2.5 py-2 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground"
         />
-        <button
+        <Button
           type="submit"
+          size="icon"
           aria-label="Send"
           disabled={!connected || !text.trim()}
-          className="btn-primary size-11 shrink-0 rounded-xl p-0"
+          className="size-9"
         >
-          <ArrowUp className="size-5" aria-hidden />
-        </button>
+          <ArrowUp aria-hidden />
+        </Button>
       </form>
     </section>
   );
@@ -148,8 +153,8 @@ function Message({
 }) {
   if (kind === 'notice') {
     return (
-      <div className="flex animate-fade items-start gap-2.5 rounded-xl bg-sunk px-4 py-3 text-sm">
-        <Info className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+      <div className="flex animate-rise items-start gap-2.5 rounded-lg border bg-card/60 px-3.5 py-3 text-sm text-muted-foreground">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div dir="auto">
           <Markdown text={text} />
         </div>
@@ -158,10 +163,10 @@ function Message({
   }
   if (kind === 'user') {
     return (
-      <div className="flex animate-fade justify-end">
+      <div className="flex animate-rise justify-end">
         <div
           dir="auto"
-          className="max-w-[85%] rounded-2xl rounded-ee-md bg-accent px-4 py-2.5 whitespace-pre-wrap text-accent-ink"
+          className="max-w-[85%] rounded-xl bg-secondary px-3.5 py-2.5 text-sm whitespace-pre-wrap"
         >
           {text}
         </div>
@@ -169,18 +174,21 @@ function Message({
     );
   }
   return (
-    <div className="animate-fade">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted">
-        <span className="size-1.5 rounded-full bg-accent" aria-hidden />
-        Friday
-      </div>
-      <div dir="auto" className="max-w-[92%] leading-relaxed">
+    <div className="flex animate-rise gap-3">
+      <span
+        aria-hidden
+        className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-brand text-xs font-bold text-brand-foreground"
+      >
+        F
+      </span>
+      <div dir="auto" className="min-w-0 flex-1 text-sm leading-relaxed">
+        <span className="sr-only">Friday: </span>
         {pending && !text ? (
           <span className="inline-flex gap-1 py-2" role="status" aria-label="Friday is thinking">
             {[0, 1, 2].map((i) => (
               <span
                 key={i}
-                className="size-1.5 animate-breathe rounded-full bg-muted"
+                className="size-1.5 animate-pulse rounded-full bg-muted-foreground"
                 style={{ animationDelay: `${i * 160}ms` }}
               />
             ))}

@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 const HOLD_MS = 1500;
 
 /**
- * Press and hold to sign: blue ink fills the button left to right, linearly, and the action runs
+ * Press and hold to sign: blue fills the button left to right, linearly, and the action runs
  * when it is full. Letting go early drains it quickly. Keyboard users confirm with Enter or Space.
  */
 export function HoldButton({
@@ -62,12 +62,12 @@ export function HoldButton({
           onConfirm();
         }
       }}
-      className="press relative isolate flex-1 touch-none overflow-hidden rounded-xl border-2 border-accent bg-card px-4 py-3 font-medium text-accent select-none"
+      className="relative isolate h-9 flex-1 touch-none overflow-hidden rounded-lg border border-brand/60 bg-brand/10 px-4 text-sm font-medium text-brand outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
     >
       <span className="relative z-0 inline-flex items-center gap-2">{children}</span>
       <span
         aria-hidden
-        className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-accent text-accent-ink"
+        className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-brand text-brand-foreground"
         style={{
           clipPath: holding ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)',
           transition: holding ? `clip-path ${HOLD_MS}ms linear` : 'clip-path 220ms var(--ease-out)',

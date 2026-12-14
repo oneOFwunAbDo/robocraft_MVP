@@ -4,7 +4,7 @@ import { useCall } from '../lib/call';
 import { ApprovalCard } from './ApprovalCard';
 
 /**
- * The call: an incoming-call card, then a full-screen night surface with live captions. Friday's
+ * The call: an incoming-call card, then a full-screen surface with live captions. Friday's
  * latest words are large; earlier lines fade above them.
  */
 export function CallOverlay() {
@@ -39,29 +39,29 @@ export function CallOverlay() {
   if (call.phase === 'ringing') {
     return (
       <div
-        className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-50 mx-auto max-w-sm animate-rise rounded-3xl bg-night p-5 text-[#e6e9e4] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)] md:bottom-6"
+        className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-50 mx-auto max-w-sm animate-rise rounded-xl border bg-popover p-4 shadow-2xl shadow-black/50 md:right-6 md:bottom-6 md:left-auto md:mx-0"
         role="alertdialog"
         aria-label="Incoming call"
       >
         <div className="flex items-center gap-4">
           <span className="relative inline-flex size-14 shrink-0 items-center justify-center">
-            <span className="absolute inset-0 animate-breathe rounded-full bg-[#7c96ff]/40" />
-            <span className="relative inline-flex size-12 items-center justify-center rounded-full bg-[#7c96ff] text-night">
+            <span className="absolute inset-0 animate-breathe rounded-full bg-brand/30" />
+            <span className="relative inline-flex size-11 items-center justify-center rounded-full bg-brand text-brand-foreground">
               <Phone className="size-5 animate-ring" aria-hidden />
             </span>
           </span>
           <div className="min-w-0">
-            <div className="text-lg font-semibold">Friday is calling</div>
-            <div className="line-clamp-2 text-sm text-[#96a0b5]" dir="auto">
+            <div className="font-semibold">Friday is calling</div>
+            <div className="line-clamp-2 text-sm text-muted-foreground" dir="auto">
               {call.reason}
             </div>
           </div>
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => void call.decline()}
-            className="btn rounded-full bg-[#c2362f] text-white"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-destructive/15 text-sm font-medium text-destructive transition-colors hover:bg-destructive/25"
           >
             <PhoneOff className="size-4" aria-hidden />
             Decline
@@ -69,7 +69,7 @@ export function CallOverlay() {
           <button
             type="button"
             onClick={() => void call.answer()}
-            className="btn rounded-full bg-[#1f7a4d] text-white"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-success text-sm font-medium text-black transition-colors hover:bg-success/85"
           >
             <Phone className="size-4" aria-hidden />
             Answer
@@ -110,17 +110,22 @@ export function CallOverlay() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-fade flex-col bg-night text-[#e6e9e4]"
+      className="fixed inset-0 z-50 flex animate-in flex-col bg-background fade-in-0"
       role="dialog"
       aria-label="Call with Friday"
     >
       <header className="flex items-center gap-3 px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-3 md:px-10">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1 text-lg font-semibold">
+          <div className="flex items-center gap-2 font-semibold">
+            <span
+              aria-hidden
+              className="inline-flex size-6 items-center justify-center rounded-md bg-brand text-xs font-bold text-brand-foreground"
+            >
+              F
+            </span>
             Friday
-            <span className="size-1.5 rounded-full bg-[#7c96ff]" aria-hidden />
           </div>
-          <div className="text-sm text-[#96a0b5]" aria-live="polite">
+          <div className="mt-0.5 text-sm text-muted-foreground" aria-live="polite">
             {status}
             {live && <span className="tabular-nums"> · {time}</span>}
           </div>
@@ -129,7 +134,7 @@ export function CallOverlay() {
           <button
             type="button"
             onClick={call.dismiss}
-            className="btn rounded-full border border-[#26314f] text-[#e6e9e4]"
+            className="inline-flex h-8 items-center rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-muted"
           >
             Close
           </button>
@@ -138,7 +143,7 @@ export function CallOverlay() {
 
       <div className="relative min-h-0 flex-1">
         <div
-          className="h-full overflow-y-auto px-5 pt-10 pb-6 [mask-image:linear-gradient(to_bottom,transparent,black_18%)] md:px-10"
+          className="h-full overflow-y-auto px-5 pt-10 pb-6 md:px-10"
           data-testid="call-transcript"
         >
           <div className="mx-auto flex max-w-2xl flex-col gap-5">
@@ -151,9 +156,9 @@ export function CallOverlay() {
                   dir="auto"
                   className={`leading-snug transition-[opacity,font-size] duration-300 ${
                     l.who === 'you'
-                      ? `self-end text-end text-[#7c96ff] ${latest ? 'text-xl' : 'text-base opacity-50'}`
+                      ? `self-end text-end text-brand ${latest ? 'text-xl' : 'text-base opacity-50'}`
                       : latest
-                        ? 'text-[26px] font-medium md:text-[32px]'
+                        ? 'text-2xl font-medium tracking-tight md:text-3xl'
                         : 'text-lg opacity-40'
                   }`}
                 >
@@ -163,18 +168,18 @@ export function CallOverlay() {
               );
             })}
             {call.interim && (
-              <p dir="auto" className="self-end text-end text-xl text-[#7c96ff]/60">
+              <p dir="auto" className="self-end text-end text-xl text-brand/60">
                 {call.interim}
               </p>
             )}
-            {call.note && <p className="text-center text-sm text-[#96a0b5]">{call.note}</p>}
+            {call.note && <p className="text-center text-sm text-muted-foreground">{call.note}</p>}
             <div ref={end} />
           </div>
         </div>
       </div>
 
       {call.confirm && (
-        <div className="mx-auto w-full max-w-2xl px-4 pb-3 text-ink">
+        <div className="mx-auto w-full max-w-2xl px-4 pb-3">
           <ApprovalCard approval={call.confirm} busy={busy} onConfirm={(d) => void confirm(d)} />
         </div>
       )}
@@ -189,12 +194,12 @@ export function CallOverlay() {
                 onChange={(e) => setTyped(e.target.value)}
                 placeholder="Say something"
                 dir="auto"
-                className="min-w-0 flex-1 rounded-2xl border border-[#26314f] bg-night-2 px-4 py-3 text-base text-[#e6e9e4] outline-none placeholder:text-[#96a0b5] focus:border-[#7c96ff]"
+                className="h-11 min-w-0 flex-1 rounded-lg border bg-card px-3.5 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
               />
               <button
                 type="submit"
                 aria-label="Send"
-                className="btn size-12 shrink-0 rounded-2xl bg-[#7c96ff] p-0 text-night"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
               >
                 <SendHorizontal className="size-5" aria-hidden />
               </button>
@@ -206,7 +211,7 @@ export function CallOverlay() {
               aria-label={keyboard ? 'Hide keyboard' : 'Type instead'}
               aria-pressed={keyboard}
               onClick={() => setKeyboard((k) => !k)}
-              className="btn size-14 rounded-full bg-night-2 p-0 text-[#e6e9e4]"
+              className="inline-flex size-12 items-center justify-center rounded-full border bg-card transition-colors hover:bg-muted aria-pressed:bg-muted"
             >
               <Keyboard className="size-5" aria-hidden />
             </button>
@@ -217,16 +222,16 @@ export function CallOverlay() {
               aria-label={
                 call.speaking ? 'Interrupt Friday' : call.listening ? 'Listening' : 'Microphone off'
               }
-              className="press relative inline-flex size-20 items-center justify-center rounded-full disabled:opacity-100"
+              className="relative inline-flex size-20 items-center justify-center rounded-full"
             >
               <span
-                className={`absolute inset-0 rounded-full ${call.speaking ? 'animate-breathe bg-[#7c96ff]/45' : call.listening ? 'animate-breathe bg-[#1f7a4d]/40' : 'bg-night-2'}`}
+                className={`absolute inset-0 rounded-full ${call.speaking ? 'animate-breathe bg-brand/35' : call.listening ? 'animate-breathe bg-success/30' : 'bg-card'}`}
               />
-              <span className="relative inline-flex size-16 items-center justify-center rounded-full bg-night-2">
+              <span className="relative inline-flex size-16 items-center justify-center rounded-full border bg-card">
                 {call.listening || call.speaking ? (
                   <Mic className="size-6" aria-hidden />
                 ) : (
-                  <MicOff className="size-6 text-[#96a0b5]" aria-hidden />
+                  <MicOff className="size-6 text-muted-foreground" aria-hidden />
                 )}
               </span>
             </button>
@@ -234,13 +239,15 @@ export function CallOverlay() {
               type="button"
               onClick={() => void call.hangUp()}
               aria-label="Hang up"
-              className="btn size-14 rounded-full bg-[#c2362f] p-0 text-white"
+              className="inline-flex size-12 items-center justify-center rounded-full bg-destructive text-white transition-colors hover:bg-destructive/85"
             >
               <PhoneOff className="size-5" aria-hidden />
             </button>
           </div>
           {call.speaking && (
-            <p className="mt-3 text-center text-xs text-[#96a0b5]">Tap the circle to interrupt</p>
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              Tap the circle to interrupt
+            </p>
           )}
         </footer>
       )}

@@ -29,7 +29,7 @@ export function Markdown({ text }: { text: string }) {
                       <th
                         // biome-ignore lint/suspicious/noArrayIndexKey: cells of a finished message never reorder
                         key={j}
-                        className="border-b border-line px-2 py-1.5 text-start font-medium text-muted"
+                        className="border-b px-2 py-1.5 text-start font-medium text-muted-foreground"
                       >
                         {inline(c)}
                       </th>
@@ -39,7 +39,7 @@ export function Markdown({ text }: { text: string }) {
                 <tbody>
                   {body.map((r, j) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: rows of a finished message never reorder
-                    <tr key={j} className="border-b border-line/60">
+                    <tr key={j} className="border-b border-border/60">
                       {r.map((c, k) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: cells of a finished message never reorder
                         <td key={k} className="px-2 py-1.5 align-top">
@@ -115,7 +115,7 @@ function inline(text: string): ReactNode[] {
           href={href}
           target="_blank"
           rel="noreferrer"
-          className="font-medium text-accent underline underline-offset-4 break-all"
+          className="font-medium text-brand underline underline-offset-4 break-all"
         >
           {md
             ? md[1]
@@ -130,7 +130,7 @@ function inline(text: string): ReactNode[] {
       );
     else if (t.startsWith('`'))
       out.push(
-        <code key={k} className="rounded bg-sunk px-1 py-0.5 text-[0.9em]">
+        <code key={k} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">
           {t.slice(1, -1)}
         </code>,
       );

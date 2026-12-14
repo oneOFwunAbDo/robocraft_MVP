@@ -100,7 +100,7 @@ function Stock() {
               <TableRow className="hover:bg-transparent">
                 <TableHead className="ps-4">Item</TableHead>
                 <TableHead className="hidden md:table-cell">Supplier</TableHead>
-                <TableHead className="w-44">On hand</TableHead>
+                <TableHead className="w-24 sm:w-44">On hand</TableHead>
                 <TableHead className="w-px pe-4">
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -186,13 +186,16 @@ function ItemRow({
   return (
     <TableRow>
       <TableCell className="ps-4">
-        <div className="flex items-center gap-2">
-          <span className="truncate font-medium" dir="auto">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium whitespace-normal" dir="auto">
             {i.name}
           </span>
           {i.low && <Badge variant="warning">Low</Badge>}
         </div>
-        <div className="mt-0.5 truncate text-xs text-muted-foreground md:hidden" dir="auto">
+        <div
+          className="mt-0.5 max-w-40 truncate text-xs text-muted-foreground sm:max-w-none md:hidden"
+          dir="auto"
+        >
           {supplier}
         </div>
       </TableCell>
@@ -220,7 +223,7 @@ function ItemRow({
         <div className="flex justify-end gap-1.5">
           <Button variant="outline" size="sm" onClick={onOrder} aria-label={`Order ${i.name}`}>
             <Truck aria-hidden />
-            Order
+            <span className="hidden sm:inline">Order</span>
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={`Edit ${i.name}`}>
             <Pencil aria-hidden />

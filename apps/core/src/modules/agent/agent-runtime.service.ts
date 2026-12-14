@@ -19,6 +19,7 @@ import { ConversationService } from '../conversation/conversation.service.js';
 import { MemberNotifier } from '../notifications/member-notifier.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { ContextBuilder } from './context-builder.js';
+import { MarkupFilter } from './markup-filter.js';
 import { type TaskRecord, TaskRepository } from './task.repository.js';
 import { AGENT_TASK_QUEUE, outcomeForModel, ToolPipeline } from './tool-pipeline.js';
 
@@ -234,6 +235,7 @@ export class AgentRuntime implements OnApplicationBootstrap {
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
         let stepText = '';
+        const filter = new MarkupFilter();
         const calls: LlmToolCall[] = [];
         for await (const event of llm.stream({
           profile: task.profile,
@@ -243,12 +245,20 @@ export class AgentRuntime implements OnApplicationBootstrap {
           ...(signal ? { signal } : {}),
         })) {
           if (event.type === 'text-delta') {
+            const clean = filter.push(event.text);
+            if (!clean) continue;
             if (!stepText && text) onDelta(' ');
-            stepText += event.text;
-            onDelta(event.text);
+            stepText += clean;
+            onDelta(clean);
           } else if (event.type === 'tool-call') {
             calls.push({ callId: event.callId, toolId: event.toolId, input: event.input });
           }
+        }
+        const tail = filter.end();
+        if (tail) {
+          if (!stepText && text) onDelta(' ');
+          stepText += tail;
+          onDelta(tail);
         }
         transcript.push({
           role: 'assistant',

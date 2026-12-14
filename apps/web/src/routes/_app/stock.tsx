@@ -1,7 +1,7 @@
 import type { PurchaseOrderDto, StockItemDto, StockItemInput } from '@friday/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Package, Pencil, Plus, Truck, X } from 'lucide-react';
+import { ExternalLink, Package, Pencil, Plus, Truck, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { money } from '../../components/ApprovalCard';
 import { Empty, PageHeader } from '../../components/ui';
@@ -227,6 +227,17 @@ function OrderRow({
             .filter(Boolean)
             .join('  ·  ')}
         </div>
+        {o.link && (
+          <a
+            href={o.link}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline"
+          >
+            See the email sent to {o.supplier}
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
       </div>
       <button
         type="button"
@@ -321,6 +332,7 @@ function ItemSheet({
     reorderPoint: s(item?.reorderPoint),
     targetLevel: s(item?.targetLevel),
     supplier: item?.supplier ?? '',
+    supplierEmail: item?.supplierEmail ?? '',
     unitCost: item?.unitCost === null || item?.unitCost === undefined ? '' : String(item.unitCost),
     deliveryDays:
       item?.deliveryDays === null || item?.deliveryDays === undefined
@@ -341,6 +353,7 @@ function ItemSheet({
       reorderPoint: num(f.reorderPoint) ?? 0,
       targetLevel: num(f.targetLevel) ?? 0,
       supplier: f.supplier.trim() || null,
+      supplierEmail: f.supplierEmail.trim() || null,
       unitCost: num(f.unitCost) ?? null,
       deliveryDays: num(f.deliveryDays) ?? null,
     });
@@ -374,8 +387,18 @@ function ItemSheet({
             onChange={set('targetLevel')}
           />
         </Field>
-        <Field label="Supplier" className="col-span-2">
+        <Field label="Supplier">
           <input className="field" value={f.supplier} onChange={set('supplier')} dir="auto" />
+        </Field>
+        <Field label="Supplier email" hint="orders go here">
+          <input
+            className="field"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            value={f.supplierEmail}
+            onChange={set('supplierEmail')}
+          />
         </Field>
         <Field label={`Price per unit (${currency})`}>
           <input
@@ -447,7 +470,10 @@ function OrderSheet({
         </Field>
         <p className="text-sm text-muted">
           {item.supplier ? `From ${item.supplier}.` : 'No supplier set for this item.'}
-          {total ? ` About ${total}.` : ''} You're ordering it yourself, so Friday won't ask.
+          {total ? ` About ${total}.` : ''}{' '}
+          {item.supplierEmail
+            ? `The order is emailed to ${item.supplierEmail}. You're placing it yourself, so Friday won't ask.`
+            : 'No supplier email yet: add one to the item so the order can be sent.'}
         </p>
         {error && <p className="text-sm text-bad">{error}</p>}
         <button type="submit" className="btn-primary w-full" disabled={busy || !(n > 0)}>

@@ -155,7 +155,7 @@ export class RoutinesService implements OnModuleInit, OnApplicationBootstrap {
     await this.agent.runBackground(
       'schedule',
       owner?.id ?? null,
-      `Routine the owner set up: "${row.title}". Do it now: ${row.instruction}\nIf it says where to send the result (WhatsApp, email, Discord, a call), send it there to the owner's own address from your profile. Otherwise your report is enough.`,
+      `Routine the owner set up: "${row.title}". Do it now: ${row.instruction}\nIf it says where to send the result (WhatsApp, email, Discord, a call), send it there to the owner's own address from your profile. Otherwise your report in the chat is the delivery; don't comment on channels or how the routine was set up.`,
     );
   }
 

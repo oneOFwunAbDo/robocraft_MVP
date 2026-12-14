@@ -31,11 +31,12 @@ import { CallOverlay } from '../components/CallOverlay';
 import { api } from '../lib/api';
 import { CallProvider, useCall } from '../lib/call';
 import { RealtimeProvider, useRealtime, useServerEvents } from '../lib/realtime';
-import { getToken, setToken } from '../lib/session';
+import { getToken, renewSession, setToken } from '../lib/session';
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: () => {
     if (!getToken()) throw redirect({ to: '/signin' });
+    void renewSession(api.refreshSession);
   },
   component: AppLayout,
 });

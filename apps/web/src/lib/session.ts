@@ -31,3 +31,24 @@ export function devToken(business: string, name: string): string {
   const clean = (s: string) => s.replace(/:/g, ' ').trim();
   return `dev:${slug(business)}:${slug(name)}:${clean(name)}:${clean(business)}`;
 }
+
+/**
+ * Swaps the session for a fresh one on every visit, so people who keep using Friday never have
+ * to sign in again. A session that can't be renewed (account removed, expired) signs out.
+ */
+let renewed = false;
+
+export async function renewSession(refresh: () => Promise<{ token: string }>): Promise<void> {
+  if (renewed) return; // once per visit
+  renewed = true;
+  const token = getToken();
+  if (!token?.startsWith('fa1.')) return; // dev tokens don't expire
+  try {
+    setToken((await refresh()).token);
+  } catch (error) {
+    if ((error as { status?: number }).status === 401) {
+      setToken(null);
+      window.location.assign('/signin');
+    }
+  }
+}

@@ -1,5 +1,12 @@
 import { defineTool } from '@friday/adapter-kit';
-import { VOICE_SPEED, type VoiceSettings } from '@friday/contracts';
+import {
+  DEFAULT_VOICE,
+  VOICE_SPEED,
+  VOICES,
+  type VoiceId,
+  type VoiceSettings,
+  type VoiceSettingsInput,
+} from '@friday/contracts';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { ToolCatalog } from '../../platform/agent-extensions.js';
@@ -13,7 +20,7 @@ export function clampSpeed(speed: number): number {
   return Number(Math.min(VOICE_SPEED.max, Math.max(VOICE_SPEED.min, stepped)).toFixed(1));
 }
 
-type Listener = { tenantId: string; apply(speed: number): void };
+type Listener = { tenantId: string; apply(settings: VoiceSettings): void };
 
 /**
  * How Friday sounds on calls, set by each business (stored in its settings). Changes reach any
@@ -55,7 +62,7 @@ export class VoiceSettingsService implements OnModuleInit {
               : change === 'faster'
                 ? now + VOICE_SPEED.step
                 : 1);
-          return this.set(next);
+          return { speed: (await this.set({ speed: next })).speed };
         },
         describe: async ({ change, speed }) =>
           `Speak ${speed ? `at ${speed}×` : (change ?? 'normally')}`,
@@ -68,32 +75,36 @@ export class VoiceSettingsService implements OnModuleInit {
       where: { id: this.tenant.tenantId },
       select: { settings: true },
     });
-    const voice = (row?.settings as { voice?: { speed?: unknown } } | null)?.voice;
+    const voice = (row?.settings as { voice?: { speed?: unknown; voice?: unknown } } | null)?.voice;
     return {
       speed: typeof voice?.speed === 'number' ? clampSpeed(voice.speed) : VOICE_SPEED.default,
+      voice: VOICES.some((v) => v.id === voice?.voice) ? (voice?.voice as VoiceId) : DEFAULT_VOICE,
     };
   }
 
-  async set(speed: number): Promise<VoiceSettings> {
+  async set(change: VoiceSettingsInput): Promise<VoiceSettings> {
     const tenantId = this.tenant.tenantId;
-    const next = clampSpeed(speed);
+    const now = await this.get();
+    const next: VoiceSettings = {
+      speed: change.speed === undefined ? now.speed : clampSpeed(change.speed),
+      voice: change.voice ?? now.voice,
+    };
     const row = await this.prisma.db.tenant.findUnique({
       where: { id: tenantId },
       select: { settings: true },
     });
     const settings = (row?.settings ?? {}) as Record<string, unknown>;
-    const voice = (settings.voice ?? {}) as Record<string, unknown>;
     await this.prisma.db.tenant.update({
       where: { id: tenantId },
-      data: { settings: { ...settings, voice: { ...voice, speed: next } } },
+      data: { settings: { ...settings, voice: next } },
     });
-    await this.audit.record('voice.updated', { speed: next });
+    await this.audit.record('voice.updated', next);
     for (const l of this.#listeners) if (l.tenantId === tenantId) l.apply(next);
-    return { speed: next };
+    return next;
   }
 
   /** Calls in progress hear about changes; returns the unsubscribe. */
-  listen(tenantId: string, apply: (speed: number) => void): () => void {
+  listen(tenantId: string, apply: (settings: VoiceSettings) => void): () => void {
     const listener = { tenantId, apply };
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);

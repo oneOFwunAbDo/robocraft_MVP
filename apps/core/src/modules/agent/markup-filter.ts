@@ -9,7 +9,19 @@ const HIDDEN = new Set([
 ]);
 const TAG = /^<(\/?)([a-z_][\w-]*)(?:\s[^<>]*)?\/?>$/i;
 /** Longer than this without a closing ">" means it's a plain "<", not a tag. */
-const MAX_TAG = 64;
+const MAX_TAG = 160;
+
+/** The voice markers LiveKit turns into the active TTS's own markup (and strips from captions). */
+export const SPEECH_TAGS: ReadonlySet<string> = new Set(['expr']);
+
+/** The words only: what was said, without voice markers, for the saved conversation. */
+export function stripSpeechMarkup(text: string): string {
+  return text
+    .replace(/<\/?expr\b[^<>]*>/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +([,.!?…])/g, '$1')
+    .trim();
+}
 
 /**
  * Cleans Friday's reply as it streams: drops markup tags (and the content of internal blocks) so
@@ -17,6 +29,8 @@ const MAX_TAG = 64;
  * blank space a reply sometimes starts with. Tags may arrive split across chunks.
  */
 export class MarkupFilter {
+  constructor(private readonly keep: ReadonlySet<string> = new Set()) {}
+
   #pending = '';
   #hidden: string | null = null;
   #started = false;
@@ -52,6 +66,7 @@ export class MarkupFilter {
     if (!m) return this.#emit(tag);
     const [, closing, name = ''] = m;
     const lower = name.toLowerCase();
+    if (this.keep.has(lower)) return this.#emit(tag);
     if (!closing && HIDDEN.has(lower) && !tag.endsWith('/>')) this.#hidden = lower;
     else if (closing && this.#hidden === lower) this.#hidden = null;
     return '';

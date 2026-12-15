@@ -1,4 +1,4 @@
-import { VoiceSettings } from '@friday/contracts';
+import { type VoiceSettings, VoiceSettingsInput } from '@friday/contracts';
 import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
 import { ZodPipe } from '../../platform/http.js';
 import { AuthGuard } from '../tenancy/auth.guard.js';
@@ -16,7 +16,7 @@ export class VoiceSettingsController {
   }
 
   @Put()
-  set(@Body(new ZodPipe(VoiceSettings)) body: VoiceSettings): Promise<VoiceSettings> {
-    return this.voice.set(body.speed);
+  set(@Body(new ZodPipe(VoiceSettingsInput)) body: VoiceSettingsInput): Promise<VoiceSettings> {
+    return this.voice.set(body);
   }
 }

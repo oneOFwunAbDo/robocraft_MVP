@@ -83,6 +83,13 @@ export default defineAgent({
       llm: new BrainLLM(brain),
       // Friday's voice markers become the TTS's own markup and never reach captions.
       expressive: true,
+      turnHandling: {
+        // People pause mid-sentence; half a second (the default) cut sentences into turns that
+        // cancelled each other. Learn each caller's rhythm, between 0.9s and 4s of silence.
+        endpointing: { mode: 'dynamic', minDelay: 900, maxDelay: 4000 },
+        // "Okay", "mm" or a cough while Friday talks isn't a turn: it takes two words to cut in.
+        interruption: { minWords: 2, minDuration: 600 },
+      },
     });
     const started = Date.now();
     const log = (msg: string) =>
@@ -100,9 +107,16 @@ export default defineAgent({
       agent: new voice.Agent({ instructions: 'Replies come from Friday core.' }),
       room: ctx.room,
     });
+    // While Friday works (a lookup can take a while), soft typing instead of a dead line.
+    const background = new voice.BackgroundAudioPlayer({
+      thinkingSound: { source: voice.BuiltinAudioClip.KEYBOARD_TYPING, volume: 0.35 },
+    });
+    await background.start({ room: ctx.room, agentSession: session });
+    ctx.addShutdownCallback(async () => background.close());
     await brain.ready;
     log('brain ready, greeting');
-    session.say(ReadableStream.from(brain.greeting()));
+    // The opening line plays whole: a "Hello?" while it starts shouldn't cut it off.
+    session.say(ReadableStream.from(brain.greeting()), { allowInterruptions: false });
   },
 });
 

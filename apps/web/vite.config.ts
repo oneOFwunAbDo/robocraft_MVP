@@ -14,6 +14,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Reached from the phone through the Cloudflare "friday" tunnel.
+    allowedHosts: ['friday.siglag.com'],
     ...(onWindowsDrive ? { watch: { usePolling: true, interval: 500 } } : {}),
   },
 });

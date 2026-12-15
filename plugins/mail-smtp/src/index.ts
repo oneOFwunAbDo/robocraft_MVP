@@ -8,9 +8,11 @@ import {
   type MailMessage,
   MailPort,
   type MailReceipt,
+  mediaType,
   type SupplierOrder,
   SupplierPort,
   type SupplierReceipt,
+  shareableFile,
 } from '@friday/adapter-kit';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { z } from 'zod';
@@ -61,6 +63,14 @@ export class SmtpMail implements MailPort {
       text: message.text,
       ...(message.cc ? { cc: message.cc } : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+      ...(message.attachments?.length
+        ? {
+            attachments: message.attachments.map((path) => ({
+              path,
+              contentType: mediaType(path),
+            })),
+          }
+        : {}),
     });
     const link = ethereal ? nodemailer.getTestMessageUrl(info) || null : null;
     return {
@@ -195,7 +205,7 @@ const bool = z
 const sendTool = defineTool({
   id: 'mail.send',
   description:
-    "Send an email in the business's name (to a supplier, a customer, the accountant). Write it the way the owner would. Returns a link where the sent email can be checked, when there is one: share it with the owner.",
+    "Send an email in the business's name (to a supplier, a customer, the accountant), with files attached if asked. Write it the way the owner would. Returns a link where the sent email can be checked, when there is one: share it with the owner.",
   risk: 'T1_MESSAGE',
   latency: 'fast',
   requires: [MailPort],
@@ -204,13 +214,26 @@ const sendTool = defineTool({
     cc: z.string().max(300).optional(),
     subject: z.string().min(1).max(200),
     text: z.string().min(1).max(20_000),
+    files: z
+      .array(z.string().min(3).max(500))
+      .max(5)
+      .optional()
+      .describe('Files to attach, from a Downloads folder (Windows paths are fine)'),
   }),
-  output: z.object({ sent: z.literal(true), to: z.string(), link: z.string().nullable() }),
-  run: async ({ to, cc, subject, text }, ctx) => {
-    const r = await (await ctx.port(MailPort)).send({ to, cc, subject, text });
-    return { sent: true as const, to, link: r.link };
+  output: z.object({
+    sent: z.literal(true),
+    to: z.string(),
+    link: z.string().nullable(),
+    attached: z.number(),
+  }),
+  run: async ({ to, cc, subject, text, files = [] }, ctx) => {
+    // Most mail servers refuse messages over 25 MB.
+    const attachments = await Promise.all(files.map((f) => shareableFile(f, 25 * 1024 * 1024)));
+    const r = await (await ctx.port(MailPort)).send({ to, cc, subject, text, attachments });
+    return { sent: true as const, to, link: r.link, attached: attachments.length };
   },
-  describe: async ({ to, subject }) => `Email ${to}: "${subject}"`,
+  describe: async ({ to, subject, files = [] }) =>
+    `Email ${to}: "${subject}"${files.length ? ` + ${files.map((f) => f.split(/[\\/]/).pop()).join(', ')}` : ''}`,
 });
 
 export default definePlugin({

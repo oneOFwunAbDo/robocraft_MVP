@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** How fast Friday speaks on calls, as a multiple of the voice's natural pace. */
-export const VOICE_SPEED = { min: 0.7, max: 1.3, step: 0.1, default: 0.9 } as const;
+export const VOICE_SPEED = { min: 0.7, max: 1.3, step: 0.1, default: 1 } as const;
 
 /**
  * Voices Friday can speak with, tested on calls. Expressive ones can also laugh, sigh and breathe

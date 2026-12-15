@@ -3,6 +3,7 @@ export * from './config.js';
 export * from './decorators.js';
 export * from './errors.js';
 export * from './fallback.js';
+export * from './files.js';
 export * from './logger.js';
 export * from './plugin.js';
 export * from './port.js';

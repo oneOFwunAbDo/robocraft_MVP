@@ -7,6 +7,8 @@ export interface MailMessage {
   readonly text: string;
   readonly cc?: string | undefined;
   readonly replyTo?: string | undefined;
+  /** Files to attach: paths already checked with shareableFile. */
+  readonly attachments?: readonly string[] | undefined;
 }
 
 export interface MailReceipt {

@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.friday'
+version = '0.1.0'
+
+expoModule {
+  v2 true
+}
+
+android {
+  namespace "app.friday.incomingcall"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  implementation 'androidx.core:core-ktx:1.17.0'
+  // RingService extends expo-notifications' Firebase service (the app ships it; Expo precompiles it).
+  compileOnly 'host.exp.exponent:expo.modules.notifications:58.1.9'
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}

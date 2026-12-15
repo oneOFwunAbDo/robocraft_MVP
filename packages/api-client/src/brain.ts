@@ -11,8 +11,8 @@ export interface BrainHandlers {
     action: 'hangup' | 'transfer' | 'show-confirmation',
     data?: Record<string, unknown>,
   ): void;
-  /** How fast to speak (1 is the voice's natural pace). */
-  onVoice?(speed: number): void;
+  /** How to sound: pace (1 is the voice's natural pace) and, when it changes, which voice. */
+  onVoice?(voice: { speed: number; model?: string | undefined; voice?: string | undefined }): void;
   onClose?(): void;
 }
 
@@ -55,7 +55,8 @@ export class BrainClient {
         if (this.#current === m.turnId) this.#current = null;
         handlers.onDone?.(m.turnId);
       } else if (m.type === 'brain.error') handlers.onError?.(m.code, m.message, m.retryable);
-      else if (m.type === 'brain.voice') handlers.onVoice?.(m.speed);
+      else if (m.type === 'brain.voice')
+        handlers.onVoice?.({ speed: m.speed, model: m.model, voice: m.voice });
       else handlers.onAction?.(m.action, m.data);
     };
     this.#ws.onclose = () => handlers.onClose?.();
@@ -71,6 +72,11 @@ export class BrainClient {
     this.#current = turnId;
     this.#send({ type: 'brain.turn', turnId, text, lang });
     return turnId;
+  }
+
+  /** Tells core how the active voice can be shaped, so Friday can write for it. */
+  markup(instructions: string): void {
+    this.#send({ type: 'brain.markup', instructions });
   }
 
   /** Barge-in: the person started talking, so stop the current reply. */

@@ -1,4 +1,3 @@
-import { realpath, stat } from 'node:fs/promises';
 import {
   BrowserPort,
   defineAdapter,
@@ -7,6 +6,7 @@ import {
   type PageSnapshot,
   type PageTarget,
   SpeechPort,
+  shareableFile,
 } from '@friday/adapter-kit';
 import { z } from 'zod';
 import {
@@ -29,29 +29,6 @@ import {
   whatsappState,
 } from './apps.js';
 import { PlaywrightBrowser } from './browser.js';
-
-/** Files Friday may send: only from a Downloads folder, never config, keys or the app's code. */
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
-
-/** A Windows path ("C:\\Users\\me\\Downloads\\x.pdf") as this machine sees it, else as given. */
-function localPath(path: string): string {
-  const win = /^([a-z]):[\\/](.*)$/i.exec(path.trim());
-  return win ? `/mnt/${win[1]?.toLowerCase()}/${win[2]?.replace(/\\/g, '/')}` : path.trim();
-}
-
-export async function shareableFile(path: string): Promise<string> {
-  const real = await realpath(localPath(path)).catch(() => {
-    throw new Error(`No file at ${path}`);
-  });
-  if (!/\/Downloads\/[^/]/i.test(real))
-    throw new Error(
-      'Friday only sends files from a Downloads folder. Ask the owner to put it there.',
-    );
-  const info = await stat(real);
-  if (!info.isFile()) throw new Error(`${path} is not a file`);
-  if (info.size > MAX_FILE_BYTES) throw new Error('That file is over 100 MB, too big for WhatsApp');
-  return real;
-}
 
 export { composeUrl, type Webmail } from './apps.js';
 export { normalizeUrl, PlaywrightBrowser } from './browser.js';
@@ -198,6 +175,17 @@ const browserTools = [
   }),
 ];
 
+/** Attachments: files in a Downloads folder (Windows paths are fine). */
+const files = z
+  .array(z.string().min(3).max(500))
+  .max(5)
+  .optional()
+  .describe(
+    'Files to attach, from a Downloads folder, e.g. C:\\Users\\name\\Downloads\\invoice.pdf',
+  );
+
+const names = (paths: readonly string[]) => paths.map((p) => p.split(/[\\/]/).pop()).join(', ');
+
 const to = z
   .string()
   .min(2)
@@ -331,7 +319,7 @@ const emailTools = [
   defineTool({
     id: 'email.send',
     description:
-      "Send an email from the owner's webmail (Gmail or Outlook), in Friday's browser where the owner signed in once. Use the service the owner said they use; if you don't know it, ask.",
+      "Send an email from the owner's webmail (Gmail or Outlook), in Friday's browser where the owner signed in once, with files attached if asked. Use the service the owner said they use; if you don't know it, ask.",
     risk: 'T1_MESSAGE',
     latency: 'slow',
     requires: [BrowserPort],
@@ -341,13 +329,22 @@ const emailTools = [
       cc: z.string().max(300).optional(),
       subject: z.string().min(1).max(200),
       body: z.string().min(1).max(20_000),
+      files,
     }),
-    output: z.object({ sent: z.literal(true), to: z.string() }),
-    run: async ({ service, to, cc, subject, body }, ctx) => {
-      await sendEmail(await ctx.port(BrowserPort), service as Webmail, { to, cc, subject, body });
-      return { sent: true as const, to };
+    output: z.object({ sent: z.literal(true), to: z.string(), attached: z.number() }),
+    run: async ({ service, to, cc, subject, body, files = [] }, ctx) => {
+      const paths = await Promise.all(files.map((f) => shareableFile(f, 25 * 1024 * 1024)));
+      await sendEmail(await ctx.port(BrowserPort), service as Webmail, {
+        to,
+        cc,
+        subject,
+        body,
+        files: paths,
+      });
+      return { sent: true as const, to, attached: paths.length };
     },
-    describe: async ({ to, subject }) => `Email ${to}: "${quote(subject, 70)}"`,
+    describe: async ({ to, subject, files = [] }) =>
+      `Email ${to}: "${quote(subject, 70)}"${files.length ? ` + ${names(files)}` : ''}`,
   }),
 ];
 
@@ -391,20 +388,24 @@ const discordTools = [
   defineTool({
     id: 'discord.send',
     description:
-      "Send a Discord message from the owner's account (in Friday's browser, signed in once) to a channel or a friend.",
+      "Send a Discord message from the owner's account (in Friday's browser, signed in once) to a channel or a friend, with files attached if asked (10 MB each at most).",
     risk: 'T1_MESSAGE',
     latency: 'slow',
     requires: [BrowserPort],
-    input: z.object({ to: where, text: z.string().min(1).max(2000) }),
-    output: z.object({ sent: z.literal(true), to: z.string() }),
-    run: async ({ to, text }, ctx) => {
+    input: z.object({ to: where, text: z.string().max(2000).default(''), files }),
+    output: z.object({ sent: z.literal(true), to: z.string(), attached: z.number() }),
+    run: async ({ to, text, files = [] }, ctx) => {
+      if (!text && files.length === 0) throw new Error('Nothing to send: give a message or a file');
+      // Discord's own limit for accounts without Nitro.
+      const paths = await Promise.all(files.map((f) => shareableFile(f, 10 * 1024 * 1024)));
       const browser = await ctx.port(BrowserPort);
       if (!(await discordReady(browser))) throw new Error(DISCORD_LOGIN_HELP);
       await discordOpen(browser, to);
-      await discordSend(browser, text);
-      return { sent: true as const, to };
+      await discordSend(browser, text, paths);
+      return { sent: true as const, to, attached: paths.length };
     },
-    describe: async ({ to, text }) => `Discord ${to}: "${quote(text)}"`,
+    describe: async ({ to, text, files = [] }) =>
+      `Discord ${to}: "${quote(text)}"${files.length ? ` + ${names(files)}` : ''}`,
   }),
   defineTool({
     id: 'discord.inbox',

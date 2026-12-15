@@ -1,12 +1,13 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
-import type {
-  BrowserPort,
-  Logger,
-  PageElement,
-  PageSnapshot,
-  PageTarget,
+import {
+  type BrowserPort,
+  type Logger,
+  mediaType,
+  type PageElement,
+  type PageSnapshot,
+  type PageTarget,
 } from '@friday/adapter-kit';
 import {
   type BrowserContext,
@@ -112,7 +113,7 @@ export class PlaywrightBrowser implements BrowserPort {
       const { readFile } = await import('node:fs/promises');
       const name = filePath.split(/[\\/]/).pop() ?? 'file';
       const buffer = await readFile(filePath);
-      const mimeType = name.endsWith('.ogg') ? 'audio/ogg' : 'application/octet-stream';
+      const mimeType = mediaType(name);
       const field = locate(page, target);
       const isInput = await field
         .evaluate((el) => el instanceof HTMLInputElement && el.type === 'file')

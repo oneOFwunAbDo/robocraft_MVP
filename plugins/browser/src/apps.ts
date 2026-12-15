@@ -110,6 +110,8 @@ export interface Email {
   readonly subject: string;
   readonly body: string;
   readonly cc?: string | undefined;
+  /** Local paths, already checked with shareableFile. */
+  readonly files?: readonly string[] | undefined;
 }
 
 const q = encodeURIComponent;
@@ -143,7 +145,37 @@ export async function sendEmail(browser: BrowserPort, provider: Webmail, e: Emai
       );
     throw new Error("The compose window opened, but its Send button wasn't found");
   }
+  for (const file of e.files ?? []) await attachToEmail(browser, provider, file);
   await browser.click(SEND[provider]);
+}
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Waits until the file shows by name and no upload progress is left on the page. */
+async function uploaded(browser: BrowserPort, path: string, what: string): Promise<void> {
+  const name = fileName(path).replace(/"/g, '');
+  if (!(await browser.waitFor({ selector: `text="${name}"` }, 60_000)))
+    throw new Error(`${name} didn't attach to the ${what}`);
+  const deadline = Date.now() + 5 * 60_000;
+  while (Date.now() < deadline) {
+    if (!(await browser.exists({ selector: '[role="progressbar"]' }))) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`${name} is still uploading to the ${what} after five minutes`);
+}
+
+async function attachToEmail(browser: BrowserPort, provider: Webmail, path: string) {
+  if (provider === 'gmail') {
+    // Gmail's compose keeps a hidden file input for attachments.
+    await browser.upload({ selector: 'input[type="file"][name="Filedata"]' }, path);
+  } else if (await browser.exists({ selector: 'input[type="file"]' })) {
+    await browser.upload({ selector: 'input[type="file"]' }, path);
+  } else {
+    // Outlook: Attach, then "Browse this computer" opens the file chooser.
+    await browser.click({ selector: 'button[aria-label^="Attach"], button[title^="Attach"]' });
+    await browser.upload({ text: 'Browse this computer' }, path);
+  }
+  await uploaded(browser, path, 'email');
 }
 
 /** Chats with unread messages, newest first; if none are unread, the most recent chats. */
@@ -265,9 +297,19 @@ export async function discordOpen(browser: BrowserPort, where: string): Promise<
     );
 }
 
-export async function discordSend(browser: BrowserPort, text: string): Promise<void> {
+export async function discordSend(
+  browser: BrowserPort,
+  text: string,
+  files: readonly string[] = [],
+): Promise<void> {
+  // The chat's hidden file input; the files wait in the message box until it's sent.
+  for (const file of files) {
+    await browser.upload({ selector: 'input[type="file"].file-input, input[type="file"]' }, file);
+    await uploaded(browser, file, 'Discord message');
+  }
   // Shift+Enter would be needed for new lines; keep it one paragraph.
-  await browser.type(DISCORD.compose, text.replace(/\s*\n+\s*/g, ' '), { clear: true });
+  if (text) await browser.type(DISCORD.compose, text.replace(/\s*\n+\s*/g, ' '), { clear: true });
+  else await browser.click(DISCORD.compose);
   await browser.press('Enter');
 }
 

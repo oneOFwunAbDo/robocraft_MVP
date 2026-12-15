@@ -64,8 +64,11 @@ export class TenancyModule {}
 @Module({ providers: [AuditService], exports: [AuditService] })
 export class AuditModule {}
 
+@Module({ imports: [TenancyModule], providers: [MemberNotifier], exports: [MemberNotifier] })
+export class NotificationsModule {}
+
 @Module({
-  imports: [TenancyModule, AuditModule],
+  imports: [TenancyModule, AuditModule, NotificationsModule],
   controllers: [PolicyController],
   providers: [PolicyRepository, PolicyService],
   exports: [PolicyService],
@@ -80,8 +83,6 @@ export class PolicyModule {}
 })
 export class ConversationModule {}
 
-@Module({ imports: [TenancyModule], providers: [MemberNotifier], exports: [MemberNotifier] })
-export class NotificationsModule {}
 
 @Module({
   imports: [TenancyModule, AuditModule],

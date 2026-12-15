@@ -33,6 +33,8 @@ function script(req: LlmRequest): readonly LlmEvent[] {
     if (last?.role === 'tool') return say('Got it, Sami!');
     if (last?.role === 'user' && /call me sami/i.test(last.text))
       return callTool('profile.record', { questionId: 'boss.name', value: 'Sami' });
+    if (last?.role === 'user' && /without asking/i.test(last.text))
+      return callTool('policy.propose', { changes: [{ tier: 'T1_MESSAGE', mode: 'AUTO_NOTIFY' }] });
   }
   if (req.profile === 'voice') {
     if (last?.role === 'tool') return say('Okay, I will not order it.');
@@ -104,12 +106,42 @@ describe('onboarding, policy and the ladder', () => {
     chat.close();
   });
 
+  it('proposes a rule change the owner asks for in chat, which waits for a tap', async () => {
+    const chat = await h.connect('/ws', token);
+    await chat.next((e) => e.type === 'ready');
+    chat.send({
+      type: 'message.send',
+      threadId: me.defaultThreadId,
+      clientMessageId: 'rule',
+      text: 'Send my messages without asking me first',
+    });
+    await chat.next((e) => e.type === 'message.done');
+    chat.close();
+    const rules = await h.http<{ riskTier: string; mode: string; state: string; source: string }[]>(
+      token,
+      'GET',
+      '/policy/rules',
+    );
+    expect(rules).toContainEqual(
+      expect.objectContaining({
+        riskTier: 'T1_MESSAGE',
+        mode: 'AUTO_NOTIFY',
+        state: 'Proposed',
+        source: 'conversation',
+      }),
+    );
+    // Background runs, whose text can come from customers, never get the tool.
+    const background = h.fakes.llm.requests.filter((r) => r.profile === 'background');
+    for (const r of background)
+      expect(r.tools.map((t) => t.id)).not.toContain('policy.propose');
+  });
+
   it('proposes a spend limit, and only the app activates it', async () => {
     const p = await h.http<OnboardingProgressDto>(token, 'POST', '/onboarding/answers', {
       questionId: 'money.autoSpendLimit',
       value: 300,
     });
-    const rule = p.proposedRules[0];
+    const rule = p.proposedRules.find((r) => r.riskTier === 'T2_FINANCIAL');
     expect(rule).toMatchObject({
       riskTier: 'T2_FINANCIAL',
       mode: 'ASK_ABOVE_LIMIT',

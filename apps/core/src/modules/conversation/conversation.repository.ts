@@ -68,6 +68,14 @@ export class ConversationRepository {
     return toDto(m);
   }
 
+  /** Rewrites a message's text, e.g. when a spoken sentence arrives in pieces. */
+  async setText(id: string, text: string): Promise<void> {
+    await this.prisma.db.message.updateMany({
+      where: { id, tenantId: this.tenant.tenantId },
+      data: { text },
+    });
+  }
+
   /** Newest `limit` messages, oldest first. */
   async recent(threadId: string, limit: number, before?: Date): Promise<MessageDto[]> {
     const rows = await this.prisma.db.message.findMany({

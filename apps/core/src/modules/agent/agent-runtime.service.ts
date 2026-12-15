@@ -138,11 +138,19 @@ export class AgentRuntime implements OnApplicationBootstrap {
     if (!task) throw new Error(`No task for call ${callSessionId}`);
     return this.#locked(task.taskId, async () => {
       const fresh = (await this.tasks.find(task.taskId)) ?? task;
+      // A long sentence can arrive in pieces, each a turn that the next one cancels before any
+      // reply: the newer piece repeats the older and goes on, so it replaces it.
+      const history = text ? supersede(fresh.transcript, text) : fresh.transcript;
       const transcript: LlmMessage[] = [
-        ...fresh.transcript,
+        ...history,
         { role: 'user', text: 'speech' in input ? input.speech : `[Update] ${input.update}` },
       ];
-      if (text && fresh.threadId) await this.conversation.repo.add(fresh.threadId, 'user', text);
+      if (text && fresh.threadId) {
+        const [last] = await this.conversation.repo.recent(fresh.threadId, 1);
+        if (last?.role === 'user' && continues(last.text, text))
+          await this.conversation.repo.setText(last.id, text);
+        else await this.conversation.repo.add(fresh.threadId, 'user', text);
+      }
       // Voice markers reach the voice; the saved conversation gets the words only.
       const result = await this.#run(
         fresh,
@@ -413,6 +421,23 @@ export function toLlmHistory(messages: readonly MessageDto[]): LlmMessage[] {
  * An aborted or failed step can leave tool calls without results, which the model API rejects
  * on the next request. Drops unanswered calls, keeping the assistant's text.
  */
+/** True when `next` is `earlier` said again and continued (speech-to-text re-sends it whole). */
+export function continues(earlier: string, next: string): boolean {
+  const a = earlier.trim().toLowerCase();
+  return a.length > 0 && next.trim().toLowerCase().startsWith(a);
+}
+
+/**
+ * The transcript without a trailing, unanswered user turn that `next` continues: the person was
+ * still talking, so only the whole sentence should count.
+ */
+export function supersede(transcript: readonly LlmMessage[], next: string): LlmMessage[] {
+  const last = transcript.at(-1);
+  return last?.role === 'user' && continues(last.text, next)
+    ? transcript.slice(0, -1)
+    : [...transcript];
+}
+
 export function dropDanglingCalls(transcript: readonly LlmMessage[]): LlmMessage[] {
   const answered = new Set(transcript.flatMap((m) => (m.role === 'tool' ? [m.callId] : [])));
   return transcript.map((m) => {

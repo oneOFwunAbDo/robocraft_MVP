@@ -33,8 +33,22 @@ import { MemberNotifier } from '../notifications/member-notifier.js';
 import { OnboardingService } from '../onboarding/onboarding.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { type CallRecord, CallsRepository } from './calls.repository.js';
+import { VoiceSettingsService } from './voice-settings.service.js';
 
 export const RING_TIMEOUT_QUEUE = 'call.ring-timeout';
+
+interface PreparedGreeting {
+  readonly parts: string[];
+  done: boolean;
+  wake: (() => void) | null;
+}
+
+/** What Friday is told when a call connects, so it opens the conversation. */
+export function greetingNote(direction: 'inbound' | 'outbound', name: string): string {
+  return direction === 'outbound'
+    ? `${name} just answered your call. Greet them by name and say why you called.`
+    : `${name} just called you. Greet them briefly and warmly.`;
+}
 
 @Injectable()
 export class CallsService implements OnModuleInit, OnApplicationBootstrap {
@@ -57,6 +71,7 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
     private readonly tools: ToolCatalog,
     private readonly contributors: ContextContributors,
     private readonly notifier: MemberNotifier,
+    private readonly voice: VoiceSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -107,6 +122,7 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
       return call;
     });
     await this.audit.record('call.started', { callSessionId: call.id, direction: 'inbound' });
+    this.#prepareGreeting(call.id, memberId, 'inbound');
     return this.#join(call);
   }
 
@@ -131,6 +147,8 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
       );
       return call;
     });
+    // Friday words its opening line while the phone rings, so it speaks as soon as they answer.
+    this.#prepareGreeting(call.id, memberId, 'outbound');
     // Every open app or web client rings…
     this.hub.send(memberId, { type: 'call.incoming', callSessionId: call.id, reason, approvalId });
     // …and so does the Android phone, even when the app is closed.
@@ -293,10 +311,75 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
 
   /** Per call: how its voice can be shaped (the TTS's markup guide, from the voice worker). */
   readonly #markup = new Map<string, string>();
+  /** Each voice's markup guide from its last call, so an opening line can be worded early. */
+  readonly #markupByVoice = new Map<string, string>();
 
-  setMarkup(callSessionId: string, instructions: string | null): void {
+  setMarkup(callSessionId: string, instructions: string | null, voiceId?: string): void {
     if (instructions) this.#markup.set(callSessionId, instructions);
     else this.#markup.delete(callSessionId);
+    if (voiceId) {
+      if (instructions) this.#markupByVoice.set(voiceId, instructions);
+      else this.#markupByVoice.delete(voiceId);
+    }
+  }
+
+  /** Opening lines being worded before the voice joins, by call. */
+  readonly #greetings = new Map<string, PreparedGreeting>();
+
+  /**
+   * Starts wording Friday's opening line as soon as the call exists, instead of after the voice
+   * joins: the model takes a few seconds, which was dead air after they picked up.
+   */
+  #prepareGreeting(callSessionId: string, memberId: string, direction: 'inbound' | 'outbound') {
+    const greeting: PreparedGreeting = { parts: [], done: false, wake: null };
+    this.#greetings.set(callSessionId, greeting);
+    const wake = () => {
+      const w = greeting.wake;
+      greeting.wake = null;
+      w?.();
+    };
+    void (async () => {
+      const [member, settings] = await Promise.all([
+        this.tenancy.member(this.tenant.tenantId, memberId),
+        this.voice.get(),
+      ]);
+      const guide = this.#markupByVoice.get(settings.voice);
+      if (guide) this.setMarkup(callSessionId, guide);
+      await this.agent.voiceTurn(
+        callSessionId,
+        { update: greetingNote(direction, member.displayName) },
+        (text) => {
+          greeting.parts.push(text);
+          wake();
+        },
+        undefined,
+        { markup: guide !== undefined },
+      );
+    })()
+      .catch((e: unknown) => this.#log.warn(`greeting for ${callSessionId}: ${String(e)}`))
+      .finally(() => {
+        greeting.done = true;
+        wake();
+        // Never answered: let it go.
+        setTimeout(() => this.#greetings.delete(callSessionId), 10 * 60_000).unref();
+      });
+  }
+
+  /** The opening line worded in advance, as it streams; null when there is none. */
+  takeGreeting(callSessionId: string): AsyncIterable<string> | null {
+    const greeting = this.#greetings.get(callSessionId);
+    if (!greeting) return null;
+    this.#greetings.delete(callSessionId);
+    return (async function* () {
+      let i = 0;
+      for (;;) {
+        while (i < greeting.parts.length) yield greeting.parts[i++] as string;
+        if (greeting.done) return;
+        await new Promise<void>((resolve) => {
+          greeting.wake = resolve;
+        });
+      }
+    })();
   }
 
   markupFor(callSessionId: string): string | null {

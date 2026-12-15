@@ -21,6 +21,8 @@ export const WorkerToCore = z.discriminatedUnion('type', [
     lang: Lang,
   }),
   z.object({ type: z.literal('brain.cancel'), turnId: z.string().min(1) }),
+  /** How the active voice can be shaped (pauses, pace, sounds): the TTS's own markup guide. */
+  z.object({ type: z.literal('brain.markup'), instructions: z.string().max(20_000) }),
   z.object({ type: z.literal('brain.close'), reason: z.enum(['hangup', 'timeout', 'error']) }),
 ]);
 export type WorkerToCore = z.infer<typeof WorkerToCore>;
@@ -40,6 +42,12 @@ export const CoreToWorker = z.discriminatedUnion('type', [
     retryable: z.boolean(),
   }),
   /** How fast to speak, sent when the call opens and whenever it changes. */
-  z.object({ type: z.literal('brain.voice'), speed: z.number().min(0.5).max(2) }),
+  z.object({
+    type: z.literal('brain.voice'),
+    speed: z.number().min(0.5).max(2),
+    /** The TTS model and voice to speak with, e.g. "cartesia/sonic-3.5". */
+    model: z.string().optional(),
+    voice: z.string().optional(),
+  }),
 ]);
 export type CoreToWorker = z.infer<typeof CoreToWorker>;

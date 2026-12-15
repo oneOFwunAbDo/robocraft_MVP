@@ -1,8 +1,16 @@
-import { VOICE_SPEED } from '@friday/contracts';
+import {
+  DEFAULT_VOICE,
+  VOICE_SPEED,
+  VOICES,
+  type VoiceSettings,
+  type VoiceSettingsInput,
+} from '@friday/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
+  AudioLines,
   CalendarClock,
+  Check,
   CircleOff,
   GraduationCap,
   LogOut,
@@ -12,6 +20,7 @@ import {
   ShieldCheck,
   Volume2,
 } from 'lucide-react-native';
+import { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useClient } from '../../src/client';
 import { haptic } from '../../src/haptics';
@@ -120,6 +129,7 @@ export default function Settings() {
           title="Voice on calls"
           footer="You can also tell Friday on a call: “slow down”, “you can go faster”, “keep it shorter”. It remembers."
         >
+          <VoicePicker />
           <SpeakingSpeed />
         </Section>
 
@@ -157,23 +167,66 @@ export default function Settings() {
   );
 }
 
-/** − 0.9× +: steps of 0.1 between the slowest and fastest pace that still sound natural. */
-function SpeakingSpeed() {
+/** The business's voice settings, changed a part at a time and shown at once. */
+function useVoiceSettings() {
   const { api } = useClient();
   const queryClient = useQueryClient();
   const voice = useQuery({ queryKey: ['voice'], queryFn: api.voiceSettings });
   const set = useMutation({
-    mutationFn: (speed: number) => api.setVoiceSettings({ speed }),
-    onMutate: (speed) => queryClient.setQueryData(['voice'], { speed }),
+    mutationFn: (change: VoiceSettingsInput) => api.setVoiceSettings(change),
+    onMutate: (change) =>
+      queryClient.setQueryData<VoiceSettings>(
+        ['voice'],
+        (now) => now && { speed: change.speed ?? now.speed, voice: change.voice ?? now.voice },
+      ),
     onSuccess: (v) => queryClient.setQueryData(['voice'], v),
     onError: () => void queryClient.invalidateQueries({ queryKey: ['voice'] }),
   });
+  return { voice, set };
+}
+
+/** Which voice Friday speaks with: tap to see them all, tap one to switch. */
+function VoicePicker() {
+  const { voice, set } = useVoiceSettings();
+  const [open, setOpen] = useState(false);
+  const chosen = VOICES.find((v) => v.id === (voice.data?.voice ?? DEFAULT_VOICE)) ?? VOICES[0];
+  return (
+    <>
+      <Row
+        title="Voice"
+        subtitle={chosen.note}
+        icon={AudioLines}
+        value={chosen.name}
+        chevron
+        onPress={() => setOpen((o) => !o)}
+      />
+      {open &&
+        VOICES.map((v) => (
+          <Row
+            key={v.id}
+            title={v.name}
+            subtitle={v.note}
+            {...(v.id === chosen.id ? { icon: Check } : {})}
+            onPress={() => {
+              haptic.tick();
+              if (v.id !== chosen.id) set.mutate({ voice: v.id });
+              setOpen(false);
+            }}
+          />
+        ))}
+    </>
+  );
+}
+
+/** − 0.9× +: steps of 0.1 between the slowest and fastest pace that still sound natural. */
+function SpeakingSpeed() {
+  const { voice, set } = useVoiceSettings();
   const speed = voice.data?.speed ?? VOICE_SPEED.default;
   const step = (d: number) => {
     const next = Number((speed + d * VOICE_SPEED.step).toFixed(1));
     if (next < VOICE_SPEED.min || next > VOICE_SPEED.max) return;
     haptic.tick();
-    set.mutate(next);
+    set.mutate({ speed: next });
   };
   const label =
     speed < 0.85 ? 'Slower' : speed < 0.95 ? 'Relaxed' : speed < 1.05 ? 'Natural' : 'Faster';

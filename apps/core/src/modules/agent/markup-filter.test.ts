@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MarkupFilter } from './markup-filter.js';
+import { MarkupFilter, SPEECH_TAGS, stripSpeechMarkup } from './markup-filter.js';
 
 const run = (chunks: string[]) => {
   const f = new MarkupFilter();
@@ -23,5 +23,18 @@ describe('MarkupFilter', () => {
   it('keeps text that only looks like the start of a tag', () => {
     expect(run(['Prices < 5 dinars', ' and 3 <4'])).toBe('Prices < 5 dinars and 3 <4');
     expect(run(['a <', '- arrow'])).toBe('a <- arrow');
+  });
+
+  it('passes voice markers through when asked, and strips them for the transcript', () => {
+    const f = new MarkupFilter(SPEECH_TAGS);
+    const spoken =
+      f.push('<expr type="expression" label="slow, teasing"/> Heyy... <expr type="break" ') +
+      f.push('label="400ms"/> there you are. <expr type="sound" label="laugh"/>') +
+      f.end();
+    expect(spoken).toBe(
+      '<expr type="expression" label="slow, teasing"/> Heyy... <expr type="break" label="400ms"/> there you are. <expr type="sound" label="laugh"/>',
+    );
+    expect(stripSpeechMarkup(spoken)).toBe('Heyy... there you are.');
+    expect(run(['<expr type="sound" label="laugh"/>Hi'])).toBe('Hi');
   });
 });

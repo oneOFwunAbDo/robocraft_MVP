@@ -21,7 +21,15 @@ export class BrainBridge {
     token: string,
     callSessionId: string,
     private readonly lang: 'en' | 'ar',
-    events: { onHangup(): void; onError(message: string): void; onVoice(speed: number): void },
+    events: {
+      onHangup(): void;
+      onError(message: string): void;
+      onVoice(voice: {
+        speed: number;
+        model?: string | undefined;
+        voice?: string | undefined;
+      }): void;
+    },
   ) {
     this.#client = new BrainClient(socketUrl(coreUrl, '/brain', token), callSessionId, {
       onDelta: (turnId, text) => this.#turns.push(turnId, text),
@@ -33,7 +41,7 @@ export class BrainBridge {
       onAction: (action) => {
         if (action === 'hangup') events.onHangup();
       },
-      onVoice: (speed) => events.onVoice(speed),
+      onVoice: (voice) => events.onVoice(voice),
       onClose: () => this.#turns.endAll(),
     });
     this.ready = this.#client.ready;
@@ -55,6 +63,11 @@ export class BrainBridge {
         queue.end();
       },
     };
+  }
+
+  /** Tells core how the active voice can be shaped ('' when it can't), so Friday writes for it. */
+  markup(instructions: string): void {
+    this.#client.markup(instructions);
   }
 
   close(): void {

@@ -56,6 +56,8 @@ module.exports = {
     doNotFollow: { path: 'node_modules' },
     exclude: { path: '(^|/)(dist|node_modules|generated)/' },
     tsPreCompilationDeps: true,
+    // The web app's "@/..." imports resolve through its tsconfig paths (no other package uses one).
+    tsConfig: { fileName: 'apps/web/tsconfig.json' },
     combinedDependencies: true,
     enhancedResolveOptions: {
       exportsFields: ['exports'],

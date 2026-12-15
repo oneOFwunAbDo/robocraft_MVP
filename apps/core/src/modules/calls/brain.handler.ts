@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { CoreToWorker, WorkerToCore } from '@friday/contracts';
+import { CoreToWorker, voiceById, WorkerToCore } from '@friday/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { WebSocket } from 'ws';
 import { APP_CONFIG, AppConfig } from '../../platform/config.js';
@@ -45,7 +45,15 @@ export class BrainHandler {
     };
     let session: { callSessionId: string; tenantId: string; memberId: string } | null = null;
     let stopVoice: (() => void) | null = null;
-    socket.on('close', () => stopVoice?.());
+    // The worker answers brain.voice with its voice's markup guide (brain.markup).
+    let markupArrived = () => {};
+    const markupReady = new Promise<void>((resolve) => {
+      markupArrived = resolve;
+    });
+    socket.on('close', () => {
+      stopVoice?.();
+      if (session) this.calls.setMarkup(session.callSessionId, null);
+    });
     let turn: AbortController | null = null;
     let chain = Promise.resolve();
 
@@ -64,6 +72,7 @@ export class BrainHandler {
               input,
               (text) => send({ type: 'brain.delta', turnId, text }),
               controller.signal,
+              { markup: this.calls.markupFor(s.callSessionId) !== null },
             );
             send({ type: 'brain.done', turnId });
             // Friday ended the call: the worker hangs up once the goodbye is spoken.
@@ -119,16 +128,20 @@ export class BrainHandler {
         }
         session = { callSessionId: call.id, tenantId: call.tenantId, memberId: call.memberId };
         const member = await this.tenancy.member(call.tenantId, call.memberId);
-        // Speak at the business's pace from the first word, and follow changes made mid-call.
-        const { speed } = await this.tenant.run(
+        // Speak with the business's voice and pace from the first word, and follow changes mid-call.
+        const settings = await this.tenant.run(
           { tenantId: call.tenantId, memberId: call.memberId },
           () => this.voice.get(),
         );
-        send({ type: 'brain.voice', speed });
+        const voiceMessage = (v: typeof settings): CoreToWorker => {
+          const chosen = voiceById(v.voice);
+          return { type: 'brain.voice', speed: v.speed, model: chosen.model, voice: chosen.voice };
+        };
+        send(voiceMessage(settings));
         stopVoice?.();
-        stopVoice = this.voice.listen(call.tenantId, (next) =>
-          send({ type: 'brain.voice', speed: next }),
-        );
+        stopVoice = this.voice.listen(call.tenantId, (next) => send(voiceMessage(next)));
+        // Greet only once Friday knows how this voice can be shaped (or after a moment without).
+        if (service) await Promise.race([markupReady, new Promise((r) => setTimeout(r, 1500))]);
         run(
           'greeting',
           call.direction === 'outbound'
@@ -146,7 +159,10 @@ export class BrainHandler {
           message: 'Send brain.open first',
           retryable: false,
         });
-      if (msg.type === 'brain.turn') run(msg.turnId, { speech: msg.text });
+      if (msg.type === 'brain.markup') {
+        this.calls.setMarkup(session.callSessionId, msg.instructions || null);
+        markupArrived();
+      } else if (msg.type === 'brain.turn') run(msg.turnId, { speech: msg.text });
       else if (msg.type === 'brain.cancel') turn?.abort();
       else if (msg.type === 'brain.close') {
         turn?.abort();

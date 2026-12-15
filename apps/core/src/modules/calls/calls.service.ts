@@ -291,6 +291,18 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
     );
   }
 
+  /** Per call: how its voice can be shaped (the TTS's markup guide, from the voice worker). */
+  readonly #markup = new Map<string, string>();
+
+  setMarkup(callSessionId: string, instructions: string | null): void {
+    if (instructions) this.#markup.set(callSessionId, instructions);
+    else this.#markup.delete(callSessionId);
+  }
+
+  markupFor(callSessionId: string): string | null {
+    return this.#markup.get(callSessionId) ?? null;
+  }
+
   /** Calls Friday has agreed to end: the line closes once its goodbye has been spoken. */
   readonly #hangups = new Set<string>();
 
@@ -376,6 +388,12 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
     if (call?.direction === 'outbound' && call.reason)
       lines.push(`You called them. Reason: ${call.reason}`);
     if (call?.direction === 'inbound') lines.push('They called you.');
+    const markup = this.markupFor(task.callSessionId);
+    if (markup)
+      lines.push(
+        'Your voice can be shaped with markers. They are performed, never read out, and never shown. Use them to sound the way the owner wants you to sound, and to sound like a person rather than someone reading. If they ask you to go faster or slower for something, change it with the markers only for that part, then return to your usual delivery; use voice.speed only when they want a lasting change.',
+        markup,
+      );
     for (const a of open.filter((x) => OPEN.includes(x.state))) {
       lines.push(`Pending approval ${a.id}: ${a.summary} (${a.state})`);
     }

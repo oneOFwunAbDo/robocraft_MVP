@@ -19,7 +19,7 @@ import { ConversationService } from '../conversation/conversation.service.js';
 import { MemberNotifier } from '../notifications/member-notifier.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { ContextBuilder } from './context-builder.js';
-import { MarkupFilter } from './markup-filter.js';
+import { MarkupFilter, SPEECH_TAGS, stripSpeechMarkup } from './markup-filter.js';
 import { type TaskRecord, TaskRepository } from './task.repository.js';
 import { AGENT_TASK_QUEUE, outcomeForModel, ToolPipeline } from './tool-pipeline.js';
 
@@ -131,6 +131,7 @@ export class AgentRuntime implements OnApplicationBootstrap {
     input: { speech: string } | { update: string },
     onDelta: (text: string) => void,
     signal?: AbortSignal,
+    voice: { markup: boolean } = { markup: false },
   ): Promise<string> {
     const text = 'speech' in input ? input.speech : null;
     const task = await this.tasks.findByCall(callSessionId);
@@ -142,10 +143,18 @@ export class AgentRuntime implements OnApplicationBootstrap {
         { role: 'user', text: 'speech' in input ? input.speech : `[Update] ${input.update}` },
       ];
       if (text && fresh.threadId) await this.conversation.repo.add(fresh.threadId, 'user', text);
-      const result = await this.#run(fresh, transcript, onDelta, signal);
-      if (fresh.threadId && result.text)
-        await this.conversation.repo.add(fresh.threadId, 'assistant', result.text);
-      return result.text;
+      // Voice markers reach the voice; the saved conversation gets the words only.
+      const result = await this.#run(
+        fresh,
+        transcript,
+        onDelta,
+        signal,
+        voice.markup ? SPEECH_TAGS : undefined,
+      );
+      const spoken = stripSpeechMarkup(result.text);
+      if (fresh.threadId && spoken)
+        await this.conversation.repo.add(fresh.threadId, 'assistant', spoken);
+      return spoken;
     });
   }
 
@@ -224,6 +233,7 @@ export class AgentRuntime implements OnApplicationBootstrap {
     transcript: LlmMessage[],
     onDelta: (text: string) => void,
     signal?: AbortSignal,
+    keepTags?: ReadonlySet<string>,
   ): Promise<RunResult> {
     const llm = await this.ports.get(LlmPort, task.tenantId);
     const tools = await this.#available(task);
@@ -235,7 +245,7 @@ export class AgentRuntime implements OnApplicationBootstrap {
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
         let stepText = '';
-        const filter = new MarkupFilter();
+        const filter = new MarkupFilter(keepTags);
         const calls: LlmToolCall[] = [];
         for await (const event of llm.stream({
           profile: task.profile,

@@ -1,3 +1,4 @@
+import { realpath, stat } from 'node:fs/promises';
 import {
   BrowserPort,
   defineAdapter,
@@ -28,6 +29,29 @@ import {
   whatsappState,
 } from './apps.js';
 import { PlaywrightBrowser } from './browser.js';
+
+/** Files Friday may send: only from a Downloads folder, never config, keys or the app's code. */
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
+
+/** A Windows path ("C:\\Users\\me\\Downloads\\x.pdf") as this machine sees it, else as given. */
+function localPath(path: string): string {
+  const win = /^([a-z]):[\\/](.*)$/i.exec(path.trim());
+  return win ? `/mnt/${win[1]?.toLowerCase()}/${win[2]?.replace(/\\/g, '/')}` : path.trim();
+}
+
+export async function shareableFile(path: string): Promise<string> {
+  const real = await realpath(localPath(path)).catch(() => {
+    throw new Error(`No file at ${path}`);
+  });
+  if (!/\/Downloads\/[^/]/i.test(real))
+    throw new Error(
+      'Friday only sends files from a Downloads folder. Ask the owner to put it there.',
+    );
+  const info = await stat(real);
+  if (!info.isFile()) throw new Error(`${path} is not a file`);
+  if (info.size > MAX_FILE_BYTES) throw new Error('That file is over 100 MB, too big for WhatsApp');
+  return real;
+}
 
 export { composeUrl, type Webmail } from './apps.js';
 export { normalizeUrl, PlaywrightBrowser } from './browser.js';
@@ -215,6 +239,30 @@ const whatsappTools = [
       return { sent: true as const, to };
     },
     describe: async ({ to, text }) => `WhatsApp ${to}: "${quote(text)}"`,
+  }),
+  defineTool({
+    id: 'whatsapp.sendFile',
+    description:
+      "Send a file (a document, photo, app or anything else) on WhatsApp, with an optional note before it. The file must be in a Downloads folder on the owner's computer; a Windows path like C:\\Users\\name\\Downloads\\file.pdf is fine.",
+    risk: 'T1_MESSAGE',
+    latency: 'slow',
+    requires: [BrowserPort],
+    input: z.object({
+      to,
+      path: z.string().min(3).max(500).describe('Where the file is'),
+      note: z.string().max(1000).optional().describe('A short message sent before the file'),
+    }),
+    output: z.object({ sent: z.literal(true), to: z.string(), file: z.string() }),
+    run: async ({ to, path, note }, ctx) => {
+      const file = await shareableFile(path);
+      const browser = await ctx.port(BrowserPort);
+      if ((await whatsappState(browser)) !== 'ready') throw new Error(LOGIN_HELP);
+      await openChat(browser, to);
+      if (note) await sendText(browser, note);
+      await sendFile(browser, file);
+      return { sent: true as const, to, file: file.split('/').pop() ?? file };
+    },
+    describe: async ({ to, path }) => `Send ${path.split(/[\\/]/).pop()} to ${to} on WhatsApp`,
   }),
   defineTool({
     id: 'whatsapp.sendVoice',

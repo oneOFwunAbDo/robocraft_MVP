@@ -337,32 +337,39 @@ export class CallsService implements OnModuleInit, OnApplicationBootstrap {
 
   /**
    * Friday decides when something is worth a call (not only approvals). It respects the
-   * person's quiet hours and what they said to do about urgent things at night.
+   * person's quiet hours and what they said to do about urgent things at night, unless they
+   * asked to be called just now.
    */
   #registerCallOwnerTool(): void {
     this.tools.register(
       defineTool({
         id: 'owner.call',
         description:
-          'Call the owner on their phone and talk it through, when something needs them soon: a decision that cannot wait, a problem, a time-sensitive opportunity. Not for routine updates (chat is enough for those). Set urgent only when waiting until morning would cost the business.',
+          'Call the owner on their phone and talk it through, when something needs them soon: a decision that cannot wait, a problem, a time-sensitive opportunity. Not for routine updates (chat is enough for those). Set urgent only when waiting until morning would cost the business. Set requested when they just asked you to call them: then their quiet hours do not apply.',
         risk: 'T0_READ',
         latency: 'fast',
         input: z.object({
           reason: z.string().min(3).max(300).describe('What the call is about, in one sentence'),
           urgent: z.boolean().default(false),
+          requested: z
+            .boolean()
+            .default(false)
+            .describe('They asked you to call them now, in this conversation'),
         }),
         output: z.object({ outcome: z.enum(['ringing', 'pushed', 'not-now']), note: z.string() }),
-        run: async ({ reason, urgent }, ctx) => {
+        run: async ({ reason, urgent, requested }, ctx) => {
           const member = ctx.memberId ?? (await this.tenancy.owner(ctx.tenantId))?.id;
           if (!member) throw new Error('No one to call');
           const reach = await this.onboarding.reachability(member);
-          if (reach.quiet && (!urgent || reach.urgent === 'wait')) {
+          // Only the person in this chat can ask for themselves; quiet hours guard everyone else.
+          const asked = requested && ctx.memberId === member;
+          if (reach.quiet && !asked && (!urgent || reach.urgent === 'wait')) {
             return {
               outcome: 'not-now',
               note: `It is their quiet time (${reach.quietHours ?? 'night'}), so no call. Put it in your report; they will see it when they are back.`,
             };
           }
-          if (reach.quiet && reach.urgent === 'push') {
+          if (reach.quiet && !asked && reach.urgent === 'push') {
             await this.notifier.push(member, { title: 'Friday', body: reason });
             return {
               outcome: 'pushed',

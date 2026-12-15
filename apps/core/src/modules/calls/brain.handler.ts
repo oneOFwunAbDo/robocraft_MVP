@@ -7,7 +7,7 @@ import { TenantContext } from '../../platform/tenant-context.js';
 import { AgentRuntime } from '../agent/agent-runtime.service.js';
 import { AuthService } from '../tenancy/auth.guard.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
-import { CallsService } from './calls.service.js';
+import { CallsService, greetingNote } from './calls.service.js';
 import { VoiceSettingsService } from './voice-settings.service.js';
 
 const safeEqual = (a: string, b: string) =>
@@ -43,7 +43,13 @@ export class BrainHandler {
     const send = (m: CoreToWorker): void => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(m));
     };
-    let session: { callSessionId: string; tenantId: string; memberId: string } | null = null;
+    let session: {
+      callSessionId: string;
+      tenantId: string;
+      memberId: string;
+      /** The voice speaking now, whose markup guide the worker sends. */
+      voiceId?: string;
+    } | null = null;
     let stopVoice: (() => void) | null = null;
     // The worker answers brain.voice with its voice's markup guide (brain.markup).
     let markupArrived = () => {};
@@ -137,19 +143,29 @@ export class BrainHandler {
           const chosen = voiceById(v.voice);
           return { type: 'brain.voice', speed: v.speed, model: chosen.model, voice: chosen.voice };
         };
+        const current = session;
+        current.voiceId = settings.voice;
         send(voiceMessage(settings));
         stopVoice?.();
-        stopVoice = this.voice.listen(call.tenantId, (next) => send(voiceMessage(next)));
-        // Greet only once Friday knows how this voice can be shaped (or after a moment without).
-        if (service) await Promise.race([markupReady, new Promise((r) => setTimeout(r, 1500))]);
-        run(
-          'greeting',
-          call.direction === 'outbound'
-            ? {
-                update: `${member.displayName} just answered your call. Greet them by name and say why you called.`,
-              }
-            : { update: `${member.displayName} just called you. Greet them briefly and warmly.` },
-        );
+        stopVoice = this.voice.listen(call.tenantId, (next) => {
+          current.voiceId = next.voice;
+          send(voiceMessage(next));
+        });
+        // Usually worded while the phone rang: stream it at once.
+        const prepared = this.calls.takeGreeting(call.id);
+        const greetFresh = async () => {
+          // Greet only once Friday knows how this voice can be shaped (or after a moment without).
+          if (service) await Promise.race([markupReady, new Promise((r) => setTimeout(r, 1500))]);
+          run('greeting', { update: greetingNote(call.direction, member.displayName) });
+        };
+        if (!prepared) return greetFresh();
+        let spoke = false;
+        for await (const text of prepared) {
+          spoke = true;
+          send({ type: 'brain.delta', turnId: 'greeting', text });
+        }
+        if (!spoke) return greetFresh();
+        send({ type: 'brain.done', turnId: 'greeting' });
         return;
       }
       if (!session)
@@ -160,7 +176,7 @@ export class BrainHandler {
           retryable: false,
         });
       if (msg.type === 'brain.markup') {
-        this.calls.setMarkup(session.callSessionId, msg.instructions || null);
+        this.calls.setMarkup(session.callSessionId, msg.instructions || null, session.voiceId);
         markupArrived();
       } else if (msg.type === 'brain.turn') run(msg.turnId, { speech: msg.text });
       else if (msg.type === 'brain.cancel') turn?.abort();

@@ -35,7 +35,22 @@ export default function Settings() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const rules = useQuery({ queryKey: ['rules'], queryFn: api.rules });
   const onboarding = useQuery({ queryKey: ['onboarding'], queryFn: api.onboarding });
+  const queryClient = useQueryClient();
   const review = useMutation({ mutationFn: api.review, onSuccess: () => haptic.success() });
+  const decideRule = useMutation({
+    mutationFn: (v: { id: string; ok: boolean }) =>
+      v.ok ? api.confirmRule(v.id) : api.rejectRule(v.id),
+    onSuccess: (_, v) => {
+      if (v.ok) haptic.success();
+      void queryClient.invalidateQueries({ queryKey: ['rules'] });
+    },
+  });
+  const askRule = (id: string, sentence: string) =>
+    Alert.alert('Let Friday work this way?', sentence, [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Reject', style: 'destructive', onPress: () => decideRule.mutate({ id, ok: false }) },
+      { text: 'Confirm', onPress: () => decideRule.mutate({ id, ok: true }) },
+    ]);
   const daily = useMutation({
     mutationFn: (on: boolean) => api.dailyReview(on, 9),
     onSuccess: () => haptic.success(),
@@ -135,23 +150,34 @@ export default function Settings() {
 
         <Section
           title="What Friday may do alone"
-          footer="Rules come from what you tell Friday. To change one, just ask."
+          footer="To change a rule, just ask Friday. New rules wait here until you confirm them."
         >
           {(rules.data ?? []).length === 0 ? (
             <Row title="No rules yet" subtitle="Friday asks you before anything that matters." />
           ) : (
-            (rules.data ?? []).map((r) => (
-              <Row
-                key={r.id}
-                icon={ShieldCheck}
-                tint={r.state === 'Active' ? t.good : t.faint}
-                title={
-                  r.sentence ??
-                  `${r.riskTier}: ${r.mode}${r.spendLimit !== null ? ` up to ${r.spendLimit} ${r.currency ?? ''}` : ''}`
-                }
-                subtitle={r.state === 'Active' ? undefined : r.state}
-              />
-            ))
+            (rules.data ?? []).map((r) => {
+              const sentence =
+                r.sentence ??
+                `${r.riskTier}: ${r.mode}${r.spendLimit !== null ? ` up to ${r.spendLimit} ${r.currency ?? ''}` : ''}`;
+              const proposed = r.state === 'Proposed';
+              return (
+                <Row
+                  key={r.id}
+                  icon={ShieldCheck}
+                  tint={r.state === 'Active' ? t.good : proposed ? t.warn : t.faint}
+                  title={sentence}
+                  subtitle={
+                    proposed
+                      ? 'Waiting for you · tap to confirm'
+                      : r.state === 'Active'
+                        ? undefined
+                        : r.state
+                  }
+                  busy={decideRule.isPending && decideRule.variables.id === r.id}
+                  {...(proposed ? { onPress: () => askRule(r.id, sentence) } : {})}
+                />
+              );
+            })
           )}
         </Section>
 

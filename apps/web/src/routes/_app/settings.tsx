@@ -1,4 +1,10 @@
-import { VOICE_SPEED } from '@friday/contracts';
+import {
+  DEFAULT_VOICE,
+  VOICE_SPEED,
+  VOICES,
+  type VoiceSettings,
+  type VoiceSettingsInput,
+} from '@friday/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Minus, Plus, Trash2 } from 'lucide-react';
@@ -117,9 +123,9 @@ function Settings() {
 
       <Panel
         title="Voice on calls"
-        description="How fast Friday speaks. You can also tell it on a call: “slow down”, “keep it shorter”. It remembers."
+        description="Which voice Friday speaks with, and how fast. You can also tell it on a call: “slow down”, “keep it shorter”. It remembers."
       >
-        <SpeakingSpeed />
+        <VoiceOnCalls />
       </Panel>
 
       <Panel
@@ -260,46 +266,81 @@ function Settings() {
   );
 }
 
-/** "member:<id>" → a person; "friday" and "system" read as Friday. */
-function SpeakingSpeed() {
+function VoiceOnCalls() {
   const queryClient = useQueryClient();
   const voice = useQuery({ queryKey: ['voice'], queryFn: api.voiceSettings });
   const set = useMutation({
-    mutationFn: (speed: number) => api.setVoiceSettings({ speed }),
-    onMutate: (speed) => queryClient.setQueryData(['voice'], { speed }),
+    mutationFn: (change: VoiceSettingsInput) => api.setVoiceSettings(change),
+    onMutate: (change) =>
+      queryClient.setQueryData<VoiceSettings>(
+        ['voice'],
+        (now) =>
+          now && {
+            speed: change.speed ?? now.speed,
+            voice: change.voice ?? now.voice,
+          },
+      ),
     onSuccess: (v) => queryClient.setQueryData(['voice'], v),
     onError: () => void queryClient.invalidateQueries({ queryKey: ['voice'] }),
   });
   const speed = voice.data?.speed ?? VOICE_SPEED.default;
-  const step = (d: number) => set.mutate(Number((speed + d * VOICE_SPEED.step).toFixed(1)));
+  const chosen = voice.data?.voice ?? DEFAULT_VOICE;
+  const step = (d: number) =>
+    set.mutate({ speed: Number((speed + d * VOICE_SPEED.step).toFixed(1)) });
   return (
-    <div className="flex items-center gap-3">
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Speak slower"
-        disabled={speed <= VOICE_SPEED.min}
-        onClick={() => step(-1)}
-      >
-        <Minus />
-      </Button>
-      <span className="w-14 text-center text-sm font-medium tabular-nums">{speed.toFixed(1)}×</span>
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Speak faster"
-        disabled={speed >= VOICE_SPEED.max}
-        onClick={() => step(1)}
-      >
-        <Plus />
-      </Button>
-      <span className="text-sm text-muted-foreground">
-        {speed < 0.85 ? 'Slower' : speed < 0.95 ? 'Relaxed' : speed < 1.05 ? 'Natural' : 'Faster'}
-      </span>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          value={chosen}
+          onValueChange={(v) => set.mutate({ voice: v as VoiceSettings['voice'] })}
+          disabled={!voice.data}
+        >
+          <SelectTrigger className="w-48" aria-label="Voice">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {VOICES.map((v) => (
+              <SelectItem key={v.id} value={v.id}>
+                {v.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-sm text-muted-foreground">
+          {VOICES.find((v) => v.id === chosen)?.note}
+        </span>
+      </div>
+      <div className="flex items-center gap-3">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Speak slower"
+          disabled={speed <= VOICE_SPEED.min}
+          onClick={() => step(-1)}
+        >
+          <Minus />
+        </Button>
+        <span className="w-14 text-center text-sm font-medium tabular-nums">
+          {speed.toFixed(1)}×
+        </span>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Speak faster"
+          disabled={speed >= VOICE_SPEED.max}
+          onClick={() => step(1)}
+        >
+          <Plus />
+        </Button>
+        <span className="text-sm text-muted-foreground">
+          {speed < 0.85 ? 'Slower' : speed < 0.95 ? 'Relaxed' : speed < 1.05 ? 'Natural' : 'Faster'}
+        </span>
+      </div>
     </div>
   );
 }
 
+/** "member:<id>" → a person; "friday" and "system" read as Friday. */
 function actorName(actor: string, myId: string | undefined): string {
   if (actor.startsWith('member:')) return actor === `member:${myId}` ? 'You' : 'Team';
   return actor === 'system' ? 'System' : 'Friday';

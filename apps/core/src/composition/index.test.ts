@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +19,14 @@ describe('LLM default', () => {
     expect(llm({ PATH: '/nowhere', ANTHROPIC_API_KEY: 'sk-x' })).toBe('anthropic');
     expect(llm({ PATH: '/nowhere' })).toBe('demo');
     expect(llm({ PATH: '/nowhere', FRIDAY__LLM__COMMAND: fakeClaude })).toBe('claude-code');
+  });
+
+  it('finds the CLI where its installer puts it, even off PATH', () => {
+    const home = mkdtempSync(join(tmpdir(), 'friday-home-'));
+    mkdirSync(join(home, '.local', 'bin'), { recursive: true });
+    writeFileSync(join(home, '.local', 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+    expect(llm({ PATH: '/nowhere', HOME: home })).toBe('claude-code');
+    expect(llm({ PATH: '/nowhere', HOME: '/nowhere' })).toBe('demo');
   });
 
   it('finds executables only', () => {

@@ -40,8 +40,8 @@ export function buildComposition(
   if (config.NODE_ENV !== 'production') defaults.auth = [{ adapterId: 'dev' }];
   // The model, in order of preference (FRIDAY__LLM__ADAPTER picks one explicitly):
   // the Claude Code CLI with its own login, the API with a key, then the offline demo model.
-  const claudeCli = env.FRIDAY__LLM__COMMAND ?? 'claude';
-  if (onPath(claudeCli, env)) {
+  const claudeCli = env.FRIDAY__LLM__COMMAND ?? findClaude(env);
+  if (claudeCli && onPath(claudeCli, env)) {
     defaults.llm = [{ adapterId: 'claude-code', config: { command: claudeCli } }];
   } else if (env.ANTHROPIC_API_KEY) {
     defaults.llm = [{ adapterId: 'anthropic', config: { apiKey: env.ANTHROPIC_API_KEY } }];
@@ -113,6 +113,21 @@ function canRead(file: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The Claude Code CLI: on PATH, or where its installers put it (~/.local/bin, ~/.claude/local),
+ * which a shell started without the user's profile (an IDE, a service, turbo) may not have on PATH.
+ */
+export function findClaude(env: NodeJS.ProcessEnv): string | null {
+  if (onPath('claude', env)) return 'claude';
+  const home = env.HOME ?? env.USERPROFILE;
+  if (!home) return null;
+  return (
+    [join(home, '.local', 'bin', 'claude'), join(home, '.claude', 'local', 'claude')].find((file) =>
+      onPath(file, env),
+    ) ?? null
+  );
 }
 
 /** True when `command` is an executable path, or found on PATH. */

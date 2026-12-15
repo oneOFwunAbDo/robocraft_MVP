@@ -13,7 +13,7 @@ import { BrainLLM } from './brain-llm.js';
 
 /**
  * Friday's voice worker (ADR-0003): joins each call's LiveKit room, hears the person through
- * Deepgram and speaks through Cartesia (both via LiveKit Inference), and leaves every decision to
+ * Deepgram and speaks with the voice the business chose (via LiveKit Inference), and leaves every decision to
  * core over the brain protocol.
  */
 
@@ -46,17 +46,26 @@ export default defineAgent({
       left = true;
       ctx.shutdown('friday hung up');
     };
-    // Core sends the business's speaking pace on open and whenever it changes (brain.voice).
+    // Core sends the business's voice and pace on open and whenever they change (brain.voice).
     const tts = new inference.TTS({
       model: TTS_MODEL,
       voice: TTS_VOICE,
       language: lang,
       modelOptions: { speed: VOICE_SPEED.default },
     });
+    let currentVoice = TTS_VOICE;
     const brain = new BrainBridge(CORE_URL, token, meta.callSessionId, lang, {
-      onVoice: (speed) => {
+      onVoice: ({ speed, model, voice }) => {
+        if (model && voice && (model !== tts.model || voice !== currentVoice)) {
+          tts.updateOptions({ model: model as typeof TTS_MODEL, voice });
+          currentVoice = voice;
+        }
         tts.updateOptions({ modelOptions: { speed } });
-        console.log(`[call ${meta.callSessionId?.slice(0, 8)}] speaking at ${speed}x`);
+        // Tell core how this voice can be shaped (pauses, pace, laughs), or that it can't.
+        brain.markup(tts.markup.llmInstructions() ?? '');
+        console.log(
+          `[call ${meta.callSessionId?.slice(0, 8)}] ${tts.model} ${currentVoice} at ${speed}x`,
+        );
       },
       // Friday ended the call: leave once the goodbye has been spoken (or after 15s at most).
       onHangup: () => {
@@ -72,6 +81,8 @@ export default defineAgent({
       stt: new inference.STT({ model: STT_MODEL, language: lang }),
       tts,
       llm: new BrainLLM(brain),
+      // Friday's voice markers become the TTS's own markup and never reach captions.
+      expressive: true,
     });
     const started = Date.now();
     const log = (msg: string) =>

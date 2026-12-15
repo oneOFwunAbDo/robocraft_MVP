@@ -132,8 +132,7 @@ describe('onboarding, policy and the ladder', () => {
     );
     // Background runs, whose text can come from customers, never get the tool.
     const background = h.fakes.llm.requests.filter((r) => r.profile === 'background');
-    for (const r of background)
-      expect(r.tools.map((t) => t.id)).not.toContain('policy.propose');
+    for (const r of background) expect(r.tools.map((t) => t.id)).not.toContain('policy.propose');
   });
 
   it('proposes a spend limit, and only the app activates it', async () => {

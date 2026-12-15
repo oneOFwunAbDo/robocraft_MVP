@@ -7,7 +7,7 @@ import {
 } from '@friday/contracts';
 import { Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
-import { ToolCatalog, type TaskInfo } from '../../platform/agent-extensions.js';
+import { type TaskInfo, ToolCatalog } from '../../platform/agent-extensions.js';
 import { PrismaService } from '../../platform/prisma.service.js';
 import { TenantContext } from '../../platform/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
